@@ -2075,9 +2075,15 @@ private fun AdminAppControlSection(
                 .fillMaxWidth()
                 .border(1.dp, Color.Black.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
         ) {
-            var updateLinkInput by rememberSaveable(globalConfig.updateLink) { mutableStateOf(globalConfig.updateLink) }
-            var latestVerInput by rememberSaveable(globalConfig.latestAppVersion) { mutableStateOf(globalConfig.latestAppVersion.toString()) }
-            var updateDescInput by rememberSaveable(globalConfig.updateDescription) { mutableStateOf(globalConfig.updateDescription) }
+            var updateLinkInput by rememberSaveable(globalConfig.updateLink) {
+                mutableStateOf(globalConfig.updateLink.ifBlank { AdminConfig.DEFAULT_TELEGRAM_URL })
+            }
+            var appVerNameInput by rememberSaveable(globalConfig.appVersionName) {
+                mutableStateOf(globalConfig.appVersionName.ifBlank { AdminConfig.CURRENT_APP_VERSION_NAME })
+            }
+            var updateDescInput by rememberSaveable(globalConfig.updateDescription) {
+                mutableStateOf(globalConfig.updateDescription)
+            }
 
             Column(
                 modifier = Modifier.padding(14.dp),
@@ -2097,33 +2103,36 @@ private fun AdminAppControlSection(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "APP UPDATE LINK & VERSION MANAGEMENT",
+                            text = "ONLINE GITHUB & CHANNEL APP UPDATE (v1.0 -> v1.1)",
                             style = MaterialTheme.typography.labelMedium,
                             color = Color.Black,
                             fontWeight = FontWeight.Bold
                         )
                     }
                     Text(
-                        text = "OTA UPDATE",
+                        text = "v${globalConfig.appVersionName.ifBlank { "1.0" }}",
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.Black,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.ExtraBold
                     )
                 }
                 HorizontalDivider(color = Color.Black.copy(alpha = 0.25f))
 
                 Text(
-                    text = "Provide the APK download link or update web page URL where users can download the latest version of APEX ID UNBAN.",
+                    text = "Installed App Version is v1.0. Change Version from 1.0 to 1.1 (on GitHub config.json or below) and set your Channel Update Link — the app will immediately require an update and open your channel link.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.Black,
                     fontSize = 12.sp
                 )
 
                 OutlinedTextField(
-                    value = updateLinkInput,
-                    onValueChange = { updateLinkInput = it },
-                    label = { Text("App Update Download Link (URL)", color = Color.Black) },
-                    placeholder = { Text("https://example.com/apex_update.apk", color = Color.Black.copy(alpha = 0.6f)) },
+                    value = appVerNameInput,
+                    onValueChange = {
+                        appVerNameInput = it
+                        viewModel.updateLocalVersionAndChannelLinkForGitHub(it, updateLinkInput)
+                    },
+                    label = { Text("Online App Version (e.g. 1.0 or 1.1)", color = Color.Black) },
+                    placeholder = { Text("1.1", color = Color.Black.copy(alpha = 0.6f)) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = Color.Black,
@@ -2135,38 +2144,40 @@ private fun AdminAppControlSection(
                         focusedContainerColor = Color.Transparent,
                         unfocusedContainerColor = Color.Transparent
                     ),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_app_version_name_input")
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedTextField(
-                        value = latestVerInput,
-                        onValueChange = { latestVerInput = it },
-                        label = { Text("Latest Version Code", color = Color.Black) },
-                        placeholder = { Text("2", color = Color.Black.copy(alpha = 0.6f)) },
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color.Black,
-                            unfocusedBorderColor = Color.Black.copy(alpha = 0.45f),
-                            focusedLabelColor = Color.Black,
-                            unfocusedLabelColor = Color.Black,
-                            focusedTextColor = Color.Black,
-                            unfocusedTextColor = Color.Black,
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent
-                        ),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                OutlinedTextField(
+                    value = updateLinkInput,
+                    onValueChange = {
+                        updateLinkInput = it
+                        viewModel.updateLocalVersionAndChannelLinkForGitHub(appVerNameInput, it)
+                    },
+                    label = { Text("Channel / App Update Link (URL)", color = Color.Black) },
+                    placeholder = { Text(AdminConfig.DEFAULT_TELEGRAM_URL, color = Color.Black.copy(alpha = 0.6f)) },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color.Black,
+                        unfocusedBorderColor = Color.Black.copy(alpha = 0.45f),
+                        focusedLabelColor = Color.Black,
+                        unfocusedLabelColor = Color.Black,
+                        focusedTextColor = Color.Black,
+                        unfocusedTextColor = Color.Black,
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_channel_update_link_input")
+                )
 
                 OutlinedTextField(
                     value = updateDescInput,
                     onValueChange = { updateDescInput = it },
                     label = { Text("Update Release Notes / Description", color = Color.Black) },
-                    placeholder = { Text("Bug fixes and performance improvements.", color = Color.Black.copy(alpha = 0.6f)) },
+                    placeholder = { Text("New v1.1 update available on official channel.", color = Color.Black.copy(alpha = 0.6f)) },
                     singleLine = false,
                     maxLines = 3,
                     colors = OutlinedTextFieldDefaults.colors(
@@ -2184,7 +2195,7 @@ private fun AdminAppControlSection(
 
                 OutlinedButton(
                     onClick = {
-                        val targetVersion = latestVerInput.toIntOrNull() ?: (globalConfig.latestAppVersion + 1)
+                        val cleanVer = appVerNameInput.trim().ifEmpty { AdminConfig.CURRENT_APP_VERSION_NAME }
                         viewModel.saveAdminGlobalAppConfig(
                             serverUrl = globalConfig.serverUrl,
                             configContent = globalConfig.configContent,
@@ -2193,11 +2204,12 @@ private fun AdminAppControlSection(
                             deploymentEnabled = globalConfig.deploymentEnabled,
                             overlayEnabled = globalConfig.overlayEnabled,
                             autoDeleteEnabled = globalConfig.autoDeleteEnabled,
-                            minimumAppVersion = targetVersion,
-                            latestAppVersion = targetVersion,
+                            minimumAppVersion = globalConfig.minimumAppVersion,
+                            latestAppVersion = globalConfig.latestAppVersion,
                             updateDescription = updateDescInput,
                             maintenanceMode = globalConfig.maintenanceMode,
-                            updateLink = updateLinkInput
+                            updateLink = updateLinkInput.trim().ifEmpty { AdminConfig.DEFAULT_TELEGRAM_URL },
+                            appVersionName = cleanVer
                         )
                     },
                     enabled = !isBusy && updateLinkInput.isNotBlank(),
@@ -2213,7 +2225,7 @@ private fun AdminAppControlSection(
                 ) {
                     Icon(imageVector = Icons.Default.Download, contentDescription = null, tint = Color.Black)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("PUBLISH UPDATE LINK TO FIREBASE", color = Color.Black, fontWeight = FontWeight.ExtraBold)
+                    Text("PUBLISH VERSION & CHANNEL LINK", color = Color.Black, fontWeight = FontWeight.ExtraBold)
                 }
             }
         }

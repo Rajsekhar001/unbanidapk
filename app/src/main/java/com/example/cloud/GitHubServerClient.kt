@@ -9,6 +9,7 @@ import org.json.JSONObject
 
 data class GitHubRemotePayload(
     val sourceUrl: String,
+    val appVersionName: String? = null,
     val serverUrl: String? = null,
     val destinationPath: String? = null,
     val exactFilePathMode: Boolean? = null,
@@ -56,13 +57,32 @@ object GitHubServerClient {
         }
 
         fun optIntOrNull(key: String): Int? {
-            return if (json.has(key) && !json.isNull(key)) json.optInt(key, -1).takeIf { it > 0 } else null
+            if (!json.has(key) || json.isNull(key)) return null
+            val rawStr = json.optString(key, "").trim()
+            if (rawStr.contains('.')) return null
+            return json.optInt(key, -1).takeIf { it > 0 }
         }
+
+        val explicitVersionName = optNonBlank(
+            "version",
+            "appVersion",
+            "appVersionName",
+            "versionName",
+            "latestVersion",
+            "minimumVersion",
+            "updateVersion"
+        ) ?: optNonBlank("minimumAppVersion", "latestAppVersion")?.takeIf { it.contains('.') }
 
         val rawDest = optNonBlank("destinationPath", "filePath", "path")
         val cleanDest = rawDest?.let { AdminConfig.normalizeDestinationPathInput(it) }?.takeIf { it.isNotEmpty() }
         val rawKeyHash = optNonBlank("commonAccessKeyHash", "accessKeyHash")?.takeIf { AdminConfig.isSha256Hex(it) }
-        val rawTgLink = optNonBlank("updateLink", "telegramUrl")?.let { link ->
+        val rawTgLink = optNonBlank(
+            "updateLink",
+            "channelLink",
+            "channelUpdateLink",
+            "telegramUrl",
+            "telegramChannelUrl"
+        )?.let { link ->
             if (AdminConfig.isLegacyOrEmptyTelegramUrl(link)) AdminConfig.DEFAULT_TELEGRAM_URL else link
         }
 
@@ -72,6 +92,7 @@ object GitHubServerClient {
 
         return GitHubRemotePayload(
             sourceUrl = sourceUrl,
+            appVersionName = explicitVersionName,
             serverUrl = optNonBlank("serverUrl"),
             destinationPath = cleanDest,
             exactFilePathMode = optBooleanOrNull("exactFilePathMode"),
@@ -106,14 +127,18 @@ object GitHubServerClient {
 
         var conn: HttpURLConnection? = null
         try {
-            val url = URL(normalizedUrl)
+            val separator = if (normalizedUrl.contains("?")) "&" else "?"
+            val cacheBustedUrl = "$normalizedUrl${separator}t=${System.currentTimeMillis()}"
+            val url = URL(cacheBustedUrl)
             conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
+                useCaches = false
                 setRequestProperty("Accept", "application/json, text/plain")
-                setRequestProperty("Cache-Control", "no-cache")
-                setRequestProperty("User-Agent", "APEX-UNBAN-Client/2.0")
+                setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate")
+                setRequestProperty("Pragma", "no-cache")
+                setRequestProperty("User-Agent", "APEX-UNBAN-Client/1.0")
             }
 
             val code = conn.responseCode
@@ -225,7 +250,7 @@ object GitHubServerClient {
                 setRequestProperty("Authorization", "Bearer $cleanToken")
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
-                setRequestProperty("User-Agent", "APEX-UNBAN-Admin/2.0")
+                setRequestProperty("User-Agent", "APEX-UNBAN-Admin/1.0")
             }
             val getCode = getConn.responseCode
             if (getCode == 200) {
@@ -258,7 +283,7 @@ object GitHubServerClient {
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                setRequestProperty("User-Agent", "APEX-UNBAN-Admin/2.0")
+                setRequestProperty("User-Agent", "APEX-UNBAN-Admin/1.0")
             }
             putConn.outputStream.use { os ->
                 os.write(putBody.toByteArray(Charsets.UTF_8))
@@ -297,7 +322,13 @@ object GitHubServerClient {
         } else {
             config.updateLink
         }
+        val cleanVersionName = config.appVersionName.trim().ifEmpty { AdminConfig.CURRENT_APP_VERSION_NAME }
         return JSONObject().apply {
+            put("version", cleanVersionName)
+            put("appVersion", cleanVersionName)
+            put("updateLink", resolvedTelegram)
+            put("channelLink", resolvedTelegram)
+            put("apkDownloadUrl", config.apkDownloadUrl)
             put("serverUrl", config.serverUrl.ifBlank { AdminConfig.DEFAULT_SERVER_URL })
             put("destinationPath", config.destinationPath.ifBlank { AdminConfig.DEFAULT_DESTINATION_PATH })
             put("exactFilePathMode", config.exactFilePathMode)
@@ -310,10 +341,8 @@ object GitHubServerClient {
             put("autoLockDurationHours", config.autoLockDurationHours.coerceAtLeast(1))
             put("minimumAppVersion", config.minimumAppVersion.coerceAtLeast(1))
             put("latestAppVersion", config.latestAppVersion.coerceAtLeast(2))
-            put("apkDownloadUrl", config.apkDownloadUrl)
             put("backgroundVideoUrl", config.backgroundVideoUrl)
             put("backgroundVideoEnabled", config.backgroundVideoEnabled)
-            put("updateLink", resolvedTelegram)
             put("lockTitle", controlState.lockTitle.ifBlank { AdminConfig.DEFAULT_LOCK_TITLE })
             put("lockMessage", controlState.lockMessage.ifBlank { AdminConfig.DEFAULT_LOCK_MESSAGE })
             put("telegramButtonText", controlState.telegramButtonText.ifBlank { AdminConfig.DEFAULT_BUTTON_TEXT })

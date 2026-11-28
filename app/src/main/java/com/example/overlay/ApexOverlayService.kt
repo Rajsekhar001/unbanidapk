@@ -273,7 +273,7 @@ class ApexOverlayService :
                                     coordinator.setOverlayDisplayMode(OverlayDisplayMode.HIDDEN)
                                 },
                                 onStopAndExitApp = {
-                                    coordinator.requestStopOverlayAndExitApp()
+                                    coordinator.setOverlaySwitch(turnOn = false, triggeredFromOverlay = true)
                                     stopSelf()
                                 }
                             )

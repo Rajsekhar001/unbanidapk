@@ -47,6 +47,7 @@ import com.example.ui.ApexBackgroundVideoLayer
 import com.example.ui.ApexViewModel
 import com.example.ui.theme.ApexDangerRed
 import com.example.ui.theme.MyApplicationTheme
+import com.google.firebase.auth.auth
 
 class AdminPanelActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -116,6 +117,29 @@ fun StandaloneAdminPanelScreen(
                     act.finishAffinity()
                 }
             }
+        }
+    }
+
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                if (com.google.firebase.Firebase.auth.currentUser != null && !canAccessAdminPanel) {
+                    verifyGoogleAdmin()
+                } else if (com.google.firebase.Firebase.auth.pendingAuthResult != null) {
+                    GoogleAuthHelper.attemptAutoSignIn(
+                        context = context,
+                        credentialManager = credentialManager,
+                        onAuthSuccess = { verifyGoogleAdmin() },
+                        onUnauthenticated = { viewModel.syncAdminGoogleAuth() },
+                        scope = scope
+                    )
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 

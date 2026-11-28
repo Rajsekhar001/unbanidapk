@@ -485,6 +485,7 @@ class RemoteControlRepository(
                     "autoDeleteEnabled" to defaultCfg.autoDeleteEnabled,
                     "minimumAppVersion" to defaultCfg.minimumAppVersion,
                     "latestAppVersion" to defaultCfg.latestAppVersion,
+                    "appVersionName" to defaultCfg.appVersionName,
                     "updateDescription" to defaultCfg.updateDescription,
                     "maintenanceMode" to defaultCfg.maintenanceMode,
                     "isAppLocked" to defaultCfg.isAppLocked,
@@ -541,7 +542,8 @@ class RemoteControlRepository(
         updateDescription: String,
         maintenanceMode: Boolean,
         updateLink: String = "",
-        apkDownloadUrl: String = ""
+        apkDownloadUrl: String = "",
+        appVersionName: String = AdminConfig.CURRENT_APP_VERSION_NAME
     ): GlobalAppConfig {
         val path = "${AdminConfig.APP_CONFIG_COLLECTION}/${AdminConfig.APP_CONFIG_GLOBAL_DOC}"
         val cleanUrl = serverUrl.trim().ifEmpty { AdminConfig.DEFAULT_SERVER_URL }.take(1024)
@@ -554,6 +556,7 @@ class RemoteControlRepository(
         val safeVersion = maxOf(1L, configVersion)
         val safeMinVer = maxOf(1, minimumAppVersion)
         val safeLatestVer = maxOf(safeMinVer, latestAppVersion)
+        val cleanVersionName = appVersionName.trim().ifEmpty { AdminConfig.CURRENT_APP_VERSION_NAME }.take(32)
         val cleanDesc = updateDescription.trim().take(400)
         val cleanUpdateLink = updateLink.trim().take(1024)
         val cleanApkDownloadUrl = apkDownloadUrl.trim().take(1024)
@@ -569,6 +572,7 @@ class RemoteControlRepository(
             "autoDeleteEnabled" to autoDeleteEnabled,
             "minimumAppVersion" to safeMinVer,
             "latestAppVersion" to safeLatestVer,
+            "appVersionName" to cleanVersionName,
             "updateDescription" to cleanDesc,
             "maintenanceMode" to maintenanceMode,
             "updatedAt" to FieldValue.serverTimestamp()
@@ -604,6 +608,7 @@ class RemoteControlRepository(
             autoDeleteEnabled = autoDeleteEnabled,
             minimumAppVersion = safeMinVer,
             latestAppVersion = safeLatestVer,
+            appVersionName = cleanVersionName,
             updateDescription = cleanDesc,
             maintenanceMode = maintenanceMode,
             updateLink = cleanUpdateLink,
@@ -750,6 +755,9 @@ class RemoteControlRepository(
             autoDeleteEnabled = doc.getBoolean("autoDeleteEnabled") ?: true,
             minimumAppVersion = (doc.getLong("minimumAppVersion") ?: 1L).toInt(),
             latestAppVersion = (doc.getLong("latestAppVersion") ?: 2L).toInt(),
+            appVersionName = doc.getString("appVersionName")?.trim()?.takeIf { it.isNotEmpty() }
+                ?: doc.getString("version")?.trim()?.takeIf { it.isNotEmpty() }
+                ?: AdminConfig.CURRENT_APP_VERSION_NAME,
             updateDescription = doc.getString("updateDescription")
                 ?: "APEX UNBAN — Free Fire India Cybersecurity Configuration & Shizuku Deployment Terminal.",
             maintenanceMode = doc.getBoolean("maintenanceMode") ?: false,

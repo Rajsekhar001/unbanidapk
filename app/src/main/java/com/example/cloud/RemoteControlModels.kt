@@ -99,6 +99,34 @@ object AdminConfig {
         "Your 90-hour device access window has ended. Please download and install the new APK to continue. Until you install the new APK, join our official Telegram channel for the latest update."
     const val AUTO_LOCK_BUTTON_TEXT = "JOIN TELEGRAM FOR NEW APK"
     const val DEFAULT_BUTTON_TEXT = "JOIN TELEGRAM CHANNEL"
+    const val CURRENT_APP_VERSION_NAME = "1.0"
+
+    fun parseVersionParts(raw: String): List<Int> {
+        val cleaned = raw.trim().removePrefix("v").removePrefix("V").trim()
+        if (cleaned.isEmpty()) return listOf(1, 0)
+        val token = cleaned.split(Regex("[^0-9.]")).firstOrNull { it.isNotBlank() } ?: return listOf(1, 0)
+        val parts = token.split('.').mapNotNull { it.toIntOrNull() }
+        return if (parts.isEmpty()) listOf(1, 0) else parts
+    }
+
+    /**
+     * Compares semantic/decimal version strings (e.g. installed "1.0" vs remote "1.1" on GitHub).
+     * Returns true when remoteVersion > installedVersion so the app prompts the user to update via channel link.
+     */
+    fun isVersionNewer(installedVersion: String, remoteVersion: String): Boolean {
+        val remoteClean = remoteVersion.trim()
+        if (remoteClean.isEmpty()) return false
+        val installedParts = parseVersionParts(installedVersion.ifBlank { CURRENT_APP_VERSION_NAME })
+        val remoteParts = parseVersionParts(remoteClean)
+        val maxLen = maxOf(installedParts.size, remoteParts.size)
+        for (i in 0 until maxLen) {
+            val inst = installedParts.getOrElse(i) { 0 }
+            val rem = remoteParts.getOrElse(i) { 0 }
+            if (rem > inst) return true
+            if (rem < inst) return false
+        }
+        return false
+    }
 
     fun isLegacyOrEmptyTelegramUrl(raw: String): Boolean {
         val clean = raw.trim()
@@ -362,6 +390,7 @@ data class GlobalAppConfig(
     val autoDeleteEnabled: Boolean = true,
     val minimumAppVersion: Int = 1,
     val latestAppVersion: Int = 2,
+    val appVersionName: String = AdminConfig.CURRENT_APP_VERSION_NAME,
     val updateDescription: String = "APEX UNBAN — Free Fire India Cybersecurity Configuration & Shizuku Deployment Terminal.",
     val maintenanceMode: Boolean = false,
     val isAppLocked: Boolean = false,

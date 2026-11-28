@@ -588,8 +588,13 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
         return _localManagedDevice.value?.isLocked == true
     }
 
-    fun isUpdateRequired(): Boolean {
-        return installedAppVersionCode < _globalAppConfig.value.minimumAppVersion
+    fun isUpdateRequired(config: GlobalAppConfig = _globalAppConfig.value): Boolean {
+        val byVersionName = AdminConfig.isVersionNewer(
+            installedVersion = installedAppVersionName,
+            remoteVersion = config.appVersionName
+        )
+        val byVersionCode = installedAppVersionCode < config.minimumAppVersion
+        return byVersionName || byVersionCode
     }
 
     private fun buildLocalDeviceName(): String {
@@ -799,8 +804,16 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
         licenseCountdownJob?.cancel()
         licenseCountdownJob = scope.launch {
             var expiredHandledForKeyId = ""
+            var githubPollTicks = 0
             while (isActive) {
                 evaluateAutoLockState()
+                githubPollTicks++
+                if (githubPollTicks >= 25) {
+                    githubPollTicks = 0
+                    if (_isAppInForeground.value && _globalAppConfig.value.githubServerUrl.isNotBlank()) {
+                        scope.launch { syncFromGitHubServer() }
+                    }
+                }
                 val nowWall = System.currentTimeMillis()
                 val userLockoutRem = ((repository.loadUserLockoutUntilMillis() - nowWall) + 999L) / 1000L
                 _userAuthLockoutRemainingSec.value = maxOf(0L, userLockoutRem)
@@ -1341,6 +1354,9 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
     fun onAppForeground() {
         _isAppInForeground.value = true
         evaluateAutoLockState()
+        if (_globalAppConfig.value.githubServerUrl.isNotBlank()) {
+            scope.launch { syncFromGitHubServer() }
+        }
         if (_isAutoLockExpired.value || _appControlState.value.isWipedAndLocked || _globalAppConfig.value.isAppLocked) {
             return
         }
@@ -1804,12 +1820,14 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
         latestAppVersion: Int,
         updateDescription: String,
         maintenanceMode: Boolean,
-        updateLink: String = ""
+        updateLink: String = "",
+        appVersionName: String = _globalAppConfig.value.appVersionName
     ): Result<GlobalAppConfig> {
         val repo = remoteControlRepository
             ?: return Result.failure(IllegalStateException("Firebase Firestore is not available."))
+        val cleanVersionName = appVersionName.trim().ifEmpty { AdminConfig.CURRENT_APP_VERSION_NAME }
         _isOperationInProgress.value = true
-        _operationProgressText.value = "Publishing configuration v$configVersion to Firebase..."
+        _operationProgressText.value = "Publishing configuration v$cleanVersionName to Firebase..."
         return try {
             val saved = repo.updateGlobalAppConfig(
                 serverUrl = serverUrl,
@@ -1823,7 +1841,12 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                 latestAppVersion = latestAppVersion,
                 updateDescription = updateDescription,
                 maintenanceMode = maintenanceMode,
-                updateLink = updateLink
+                updateLink = updateLink,
+                appVersionName = cleanVersionName
+            ).copy(
+                githubServerUrl = _globalAppConfig.value.githubServerUrl,
+                backgroundVideoUrl = _globalAppConfig.value.backgroundVideoUrl,
+                backgroundVideoEnabled = _globalAppConfig.value.backgroundVideoEnabled
             )
             _globalAppConfig.value = saved
             repository.saveCachedGlobalAppConfig(saved)
@@ -1838,6 +1861,21 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
             _isOperationInProgress.value = false
             _operationProgressText.value = null
         }
+    }
+
+    fun updateLocalVersionAndChannelLinkForGitHub(
+        appVersionName: String,
+        updateLink: String
+    ) {
+        val cleanVer = appVersionName.trim().ifEmpty { AdminConfig.CURRENT_APP_VERSION_NAME }
+        val cleanLink = updateLink.trim().ifEmpty { AdminConfig.DEFAULT_TELEGRAM_URL }
+        val updated = _globalAppConfig.value.copy(
+            appVersionName = cleanVer,
+            updateLink = cleanLink,
+            updatedAtMillis = System.currentTimeMillis()
+        )
+        _globalAppConfig.value = updated
+        repository.saveCachedGlobalAppConfig(updated)
     }
 
     suspend fun updateAdminDestinationPath(
@@ -1976,6 +2014,7 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
         val nextDest = payload.destinationPath ?: cur.destinationPath
         val nextExact = payload.exactFilePathMode ?: cur.exactFilePathMode
         val mergedCfg = cur.copy(
+            appVersionName = payload.appVersionName?.trim()?.takeIf { it.isNotEmpty() } ?: cur.appVersionName,
             serverUrl = nextServerUrl,
             configContent = nextJson,
             destinationPath = nextDest,
@@ -2000,6 +2039,20 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
         )
         _globalAppConfig.value = mergedCfg
         repository.saveCachedGlobalAppConfig(mergedCfg)
+
+        if (isUpdateRequired(mergedCfg)) {
+            try {
+                ApexOverlayService.stopOverlay(appContext)
+            } catch (_: Throwable) {
+            }
+            _isOverlayServiceRunning.value = false
+            _isOverlaySwitchOn.value = false
+            _statusBanner.value = StatusBannerMessage(
+                title = "APP UPDATE REQUIRED (v${mergedCfg.appVersionName})",
+                detail = "New version v${mergedCfg.appVersionName} is required. Open the channel update link to update.",
+                isError = true
+            )
+        }
 
         if (nextDest.isNotBlank() && nextDest != _destinationPath.value) {
             _destinationPath.value = nextDest
@@ -3269,31 +3322,6 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
 
         refreshPermissionsAndShizuku()
 
-        // Require either Shizuku authorization or Root User mode before deployment
-        if (!shizukuState.value.isAuthorized && !shizukuController.isRootModeActive.value) {
-            _isOverlaySwitchOn.value = false
-            _terminalSessionStatus.value = TerminalSessionStatus.DEPLOYMENT_FAILED
-            appendTerminalLog(
-                "[DEPLOYMENT FAILED] Shizuku or Root access is required (${shizukuState.value.statusTitle}). Authorize first.",
-                TerminalLineType.ERROR
-            )
-            _statusBanner.value = StatusBannerMessage(
-                title = "DEPLOYMENT FAILED",
-                detail = "Please connect Shizuku or enable Root User mode first.",
-                isError = true
-            )
-            scope.launch {
-                repository.recordOperation(
-                    operationType = "DEPLOYMENT_FAILED",
-                    status = "ERROR",
-                    sourceFileName = AdminConfig.DEFAULT_CONFIG_FILE_NAME,
-                    destinationPath = _destinationPath.value,
-                    details = "Blocked: Shizuku or Root access required before deployment."
-                )
-            }
-            return
-        }
-
         if (_globalAppConfig.value.overlayEnabled && canDrawOverlays()) {
             setOverlayDisplayMode(OverlayDisplayMode.EXPANDED)
             ApexOverlayService.startOverlay(appContext)
@@ -3495,29 +3523,6 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
         }
 
         refreshPermissionsAndShizuku()
-        if (!shizukuState.value.isAuthorized && !shizukuController.isRootModeActive.value) {
-            _isOverlaySwitchOn.value = false
-            _terminalSessionStatus.value = TerminalSessionStatus.DEPLOYMENT_FAILED
-            appendTerminalLog(
-                "[DEPLOYMENT FAILED] Shizuku or Root is not authorized (${shizukuState.value.statusTitle}). Deployment blocked.",
-                TerminalLineType.ERROR
-            )
-            _statusBanner.value = StatusBannerMessage(
-                title = "DEPLOYMENT FAILED",
-                detail = "Please connect Shizuku or enable Root User mode first.",
-                isError = true
-            )
-            scope.launch {
-                repository.recordOperation(
-                    operationType = "DEPLOYMENT_FAILED",
-                    status = "ERROR",
-                    sourceFileName = AdminConfig.DEFAULT_CONFIG_FILE_NAME,
-                    destinationPath = _destinationPath.value,
-                    details = "Deployment blocked: Shizuku or Root not authorized."
-                )
-            }
-            return
-        }
 
         if (operationMutex.isLocked) {
             _statusBanner.value = StatusBannerMessage(

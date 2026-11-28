@@ -324,11 +324,12 @@ fun ApexIdUnbanScreen(
 
     val isLicenseMissing = activeLicenseRecord == null
     val isLicenseExpired = activeLicenseRecord != null && viewModel.coordinator.isLicenseExpiredOrRevoked()
+    val isUpdateRequired = viewModel.coordinator.isUpdateRequired(globalAppConfig)
     val isDeviceLockedOrMaintenance =
         !isIntegrityVerified ||
             localManagedDevice?.isLocked == true ||
             globalAppConfig.maintenanceMode ||
-            viewModel.coordinator.isUpdateRequired()
+            isUpdateRequired
 
     val isGlobalLocked = isAutoLockExpired || appControlState.isWipedAndLocked || globalAppConfig.isAppLocked
 
@@ -436,8 +437,9 @@ fun ApexIdUnbanScreen(
                     DeviceRemoteLockedOrMaintenanceScreen(
                         isDeviceLocked = localManagedDevice?.isLocked == true || !isIntegrityVerified,
                         isMaintenanceMode = globalAppConfig.maintenanceMode,
-                        isUpdateRequired = viewModel.coordinator.isUpdateRequired(),
+                        isUpdateRequired = isUpdateRequired,
                         globalConfig = globalAppConfig,
+                        onSecretAdminTap = openSecretAdminActivity,
                         modifier = Modifier.padding(innerPadding)
                     )
                 }

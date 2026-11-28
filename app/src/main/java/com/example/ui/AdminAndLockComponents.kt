@@ -881,21 +881,36 @@ fun DeviceRemoteLockedOrMaintenanceScreen(
     isMaintenanceMode: Boolean,
     isUpdateRequired: Boolean,
     globalConfig: GlobalAppConfig,
+    onSecretAdminTap: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    var secretTapCount by remember { mutableIntStateOf(0) }
+    var lastSecretTapMillis by remember { mutableLongStateOf(0L) }
+    val requiredVersionLabel = globalConfig.appVersionName.trim().ifEmpty {
+        globalConfig.latestAppVersion.toString()
+    }
+    val installedVersionLabel = com.example.BuildConfig.VERSION_NAME
+
     val headline = when {
         isDeviceLocked -> "DEVICE ACCESS RESTRICTED"
-        isUpdateRequired -> "APP UPDATE REQUIRED (v${globalConfig.latestAppVersion})"
+        isUpdateRequired -> "NEW APP UPDATE REQUIRED (v$requiredVersionLabel)"
         else -> "MAINTENANCE MODE ACTIVE"
     }
     val subText = when {
         isDeviceLocked ->
             "This device has been remotely locked by the administrator. Protected terminal features are disabled."
         isUpdateRequired ->
-            "Your installed version is below the minimum required version (v${globalConfig.minimumAppVersion}). ${globalConfig.updateDescription}"
+            "Installed Version: v$installedVersionLabel  •  Latest Online Version: v$requiredVersionLabel\n\nA new update is live on the official channel. Please update your app to v$requiredVersionLabel to continue.\n${globalConfig.updateDescription}"
         else ->
             "APEX ID UNBAN VIP is currently undergoing scheduled maintenance. ${globalConfig.updateDescription}"
     }
+
+    val context = LocalContext.current
+    val channelUpdateUrl = globalConfig.updateLink.trim().takeIf {
+        !AdminConfig.isLegacyOrEmptyTelegramUrl(it)
+    } ?: AdminConfig.DEFAULT_TELEGRAM_URL
+    val directApkUrl = globalConfig.apkDownloadUrl.trim()
+    val primaryTargetUrl = directApkUrl.ifEmpty { channelUpdateUrl }
 
     Box(
         modifier = modifier
@@ -922,7 +937,21 @@ fun DeviceRemoteLockedOrMaintenanceScreen(
                     imageVector = Icons.Default.Lock,
                     contentDescription = "Restricted Access",
                     tint = Color.Black,
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clickable {
+                            val now = System.currentTimeMillis()
+                            if (now - lastSecretTapMillis > 2500L) {
+                                secretTapCount = 1
+                            } else {
+                                secretTapCount += 1
+                            }
+                            lastSecretTapMillis = now
+                            if (secretTapCount >= 5) {
+                                secretTapCount = 0
+                                onSecretAdminTap()
+                            }
+                        }
                 )
                 Text(
                     text = headline,
@@ -938,17 +967,42 @@ fun DeviceRemoteLockedOrMaintenanceScreen(
                     textAlign = TextAlign.Center
                 )
 
-                val context = LocalContext.current
-                val targetUrl = globalConfig.updateLink.trim().takeIf {
-                    !AdminConfig.isLegacyOrEmptyTelegramUrl(it)
-                } ?: AdminConfig.DEFAULT_TELEGRAM_URL
+                Surface(
+                    color = Color.Transparent,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.55f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "OFFICIAL CHANNEL UPDATE LINK",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.Black,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 10.sp
+                        )
+                        Text(
+                            text = primaryTargetUrl,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = Color.Black,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
 
                 Button(
                     onClick = {
                         try {
                             val intent = Intent(
                                 Intent.ACTION_VIEW,
-                                Uri.parse(targetUrl)
+                                Uri.parse(primaryTargetUrl)
                             ).apply {
                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             }
@@ -975,11 +1029,40 @@ fun DeviceRemoteLockedOrMaintenanceScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (isUpdateRequired) "DOWNLOAD UPDATE NOW" else "OPEN OFFICIAL TELEGRAM CHANNEL",
+                        text = if (isUpdateRequired) "UPDATE APP NOW (OPEN CHANNEL LINK)" else "OPEN OFFICIAL TELEGRAM CHANNEL",
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 13.sp,
                         color = Color.Black
                     )
+                }
+
+                if (directApkUrl.isNotEmpty() && directApkUrl != channelUpdateUrl) {
+                    OutlinedButton(
+                        onClick = {
+                            try {
+                                val intent = Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse(channelUpdateUrl)
+                                ).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                context.startActivity(intent)
+                            } catch (_: Throwable) {
+                            }
+                        },
+                        border = BorderStroke(1.2.dp, Color.Black),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                    ) {
+                        Text(
+                            text = "JOIN TELEGRAM CHANNEL FOR UPDATE",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            color = Color.Black
+                        )
+                    }
                 }
             }
         }

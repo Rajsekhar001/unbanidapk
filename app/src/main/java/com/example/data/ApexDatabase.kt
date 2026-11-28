@@ -196,6 +196,10 @@ class ApexLocalRepository(
             autoDeleteEnabled = prefs.getBoolean(KEY_CFG_AUTO_DELETE, true),
             minimumAppVersion = prefs.getInt(KEY_CFG_MIN_VERSION, 1),
             latestAppVersion = prefs.getInt(KEY_CFG_LATEST_VERSION, 2),
+            appVersionName = prefs.getString(
+                KEY_CFG_APP_VERSION_NAME,
+                AdminConfig.CURRENT_APP_VERSION_NAME
+            ) ?: AdminConfig.CURRENT_APP_VERSION_NAME,
             updateDescription = prefs.getString(
                 KEY_CFG_UPDATE_DESC,
                 "APEX UNBAN — Free Fire India Cybersecurity Configuration & Shizuku Deployment Terminal."
@@ -235,6 +239,7 @@ class ApexLocalRepository(
             .putBoolean(KEY_CFG_AUTO_DELETE, config.autoDeleteEnabled)
             .putInt(KEY_CFG_MIN_VERSION, config.minimumAppVersion)
             .putInt(KEY_CFG_LATEST_VERSION, config.latestAppVersion)
+            .putString(KEY_CFG_APP_VERSION_NAME, config.appVersionName)
             .putString(KEY_CFG_UPDATE_DESC, config.updateDescription)
             .putBoolean(KEY_CFG_MAINTENANCE, config.maintenanceMode)
             .putBoolean(KEY_CFG_APP_LOCKED, config.isAppLocked)
@@ -834,6 +839,7 @@ class ApexLocalRepository(
         private const val KEY_CFG_AUTO_DELETE = "cfg_auto_delete"
         private const val KEY_CFG_MIN_VERSION = "cfg_min_version"
         private const val KEY_CFG_LATEST_VERSION = "cfg_latest_version"
+        private const val KEY_CFG_APP_VERSION_NAME = "cfg_app_version_name"
         private const val KEY_CFG_UPDATE_DESC = "cfg_update_desc"
         private const val KEY_CFG_MAINTENANCE = "cfg_maintenance"
         private const val KEY_CFG_APP_LOCKED = "cfg_app_locked"

@@ -477,10 +477,11 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
         latestAppVersion: Int,
         updateDescription: String,
         maintenanceMode: Boolean,
-        updateLink: String = ""
+        updateLink: String = "",
+        appVersionName: String = coordinator.globalAppConfig.value.appVersionName
     ) {
         viewModelScope.launch {
-            _adminStatusMessage.value = "Saving configuration & update link to Firebase..."
+            _adminStatusMessage.value = "Saving app version v$appVersionName & channel update link..."
             val res = coordinator.saveAdminGlobalAppConfig(
                 serverUrl = serverUrl,
                 configContent = configContent,
@@ -493,16 +494,26 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
                 latestAppVersion = latestAppVersion,
                 updateDescription = updateDescription,
                 maintenanceMode = maintenanceMode,
-                updateLink = updateLink
+                updateLink = updateLink,
+                appVersionName = appVersionName
             )
             if (res.isSuccess) {
                 _adminStatusMessage.value =
-                    "SAVED: Configuration v$configVersion & Destination Path synchronized across all devices."
+                    "SAVED: App Version v$appVersionName & Channel Update Link synchronized."
             } else {
                 _adminStatusMessage.value =
                     "ERROR: ${res.exceptionOrNull()?.message ?: "Failed to save global config"}"
             }
         }
+    }
+
+    fun updateLocalVersionAndChannelLinkForGitHub(
+        appVersionName: String,
+        updateLink: String
+    ) {
+        coordinator.updateLocalVersionAndChannelLinkForGitHub(appVersionName, updateLink)
+        _adminStatusMessage.value =
+            "Set GitHub JSON version to v${appVersionName.trim().ifEmpty { "1.0" }} with channel link ${updateLink.trim().ifEmpty { AdminConfig.DEFAULT_TELEGRAM_URL }}."
     }
 
     fun updateAdminDestinationPath(newPath: String, exactFilePathMode: Boolean = false) {

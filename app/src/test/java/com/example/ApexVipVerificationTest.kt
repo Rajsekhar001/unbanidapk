@@ -335,8 +335,75 @@ class ApexVipVerificationTest {
         composeRule.onNodeWithText("PROTECTED OWNER GOOGLE AUTH").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(AdminConfig.AUTHORIZED_ADMIN_EMAIL).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("google_sign_in_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("direct_browser_google_sign_in_button").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("admin_key_input").assertDoesNotExist()
         composeRule.onNodeWithTag("verify_admin_key_button").assertDoesNotExist()
+    }
+
+    @Test
+    fun githubOnlineVersionUpdate_from1_0To1_1_triggersUpdateScreenWithChannelLink() {
+        assertFalse(AdminConfig.isVersionNewer("1.0", "1.0"))
+        assertTrue(AdminConfig.isVersionNewer("1.0", "1.1"))
+        assertTrue(AdminConfig.isVersionNewer("1.0", "2.0"))
+
+        val jsonPayload = GitHubServerClient.buildGitHubTemplateJson(
+            config = GlobalAppConfig(
+                appVersionName = "1.1",
+                minimumAppVersion = 2,
+                maintenanceMode = false,
+                updateLink = AdminConfig.DEFAULT_TELEGRAM_URL
+            ),
+            controlState = AppControlState(isWipedAndLocked = false)
+        )
+        val parsed = GitHubServerClient.parsePayloadJson(
+            "https://raw.githubusercontent.com/owner/repo/main/config.json",
+            jsonPayload
+        )
+        assertEquals("1.1", parsed.appVersionName)
+        assertEquals(AdminConfig.DEFAULT_TELEGRAM_URL, parsed.updateLink)
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val coordinator = com.example.domain.ApexFileCoordinator.getInstance(context)
+        assertEquals("1.0", coordinator.installedAppVersionName)
+        assertFalse(
+            coordinator.isUpdateRequired(
+                GlobalAppConfig(
+                    appVersionName = "1.0",
+                    minimumAppVersion = 1,
+                    updateLink = AdminConfig.DEFAULT_TELEGRAM_URL
+                )
+            )
+        )
+        assertTrue(
+            coordinator.isUpdateRequired(
+                GlobalAppConfig(
+                    appVersionName = "1.1",
+                    minimumAppVersion = 1,
+                    updateLink = AdminConfig.DEFAULT_TELEGRAM_URL
+                )
+            )
+        )
+
+        composeRule.setContent {
+            MyApplicationTheme {
+                com.example.ui.DeviceRemoteLockedOrMaintenanceScreen(
+                    isDeviceLocked = false,
+                    isMaintenanceMode = false,
+                    isUpdateRequired = true,
+                    globalConfig = GlobalAppConfig(
+                        appVersionName = "1.1",
+                        minimumAppVersion = 2,
+                        updateLink = AdminConfig.DEFAULT_TELEGRAM_URL
+                    )
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("device_restricted_screen").assertIsDisplayed()
+        composeRule.onNodeWithText("NEW APP UPDATE REQUIRED (v1.1)").assertIsDisplayed()
+        composeRule.onNodeWithText(AdminConfig.DEFAULT_TELEGRAM_URL).assertIsDisplayed()
+        composeRule.onNodeWithTag("restricted_screen_update_button").assertIsDisplayed()
     }
 
     @Test
@@ -352,7 +419,7 @@ class ApexVipVerificationTest {
                         telegramButtonText = AdminConfig.AUTO_LOCK_BUTTON_TEXT
                     ),
                     apkDownloadUrl = "https://example.com/apex-v3.apk",
-                    installedVersionLabel = "2.0 (2)"
+                    installedVersionLabel = "1.0 (2)"
                 )
             }
         }
