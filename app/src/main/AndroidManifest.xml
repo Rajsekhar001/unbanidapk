@@ -44,17 +44,12 @@
             </intent-filter>
         </activity>
 
-        <!-- Dedicated Separate Launcher App Icon for the Owner Admin Panel -->
+        <!-- Hidden Owner Admin Panel Activity (Opened only via 5 taps on the DP/Logo) -->
         <activity
             android:name=".AdminPanelActivity"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/admin_app_name"
-            android:theme="@style/Theme.MyApplication">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+            android:theme="@style/Theme.MyApplication" />
 
         <!-- Official Shizuku ContentProvider for Binder & Permission IPC -->
         <provider

@@ -33,6 +33,12 @@ class ShizukuController(private val appContext: Context) {
     private val _connectionState = MutableStateFlow<ShizukuConnectionState>(ShizukuConnectionState.NotInstalled)
     val connectionState: StateFlow<ShizukuConnectionState> = _connectionState.asStateFlow()
 
+    private val _isRootModeActive = MutableStateFlow(false)
+    val isRootModeActive: StateFlow<Boolean> = _isRootModeActive.asStateFlow()
+
+    private val _shizukuPermissionDeniedEvent = MutableStateFlow(0L)
+    val shizukuPermissionDeniedEvent: StateFlow<Long> = _shizukuPermissionDeniedEvent.asStateFlow()
+
     @Volatile
     private var privilegedService: IApexPrivilegedService? = null
 
@@ -80,9 +86,14 @@ class ShizukuController(private val appContext: Context) {
     private val requestPermissionResultListener =
         Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
             if (requestCode == SHIZUKU_PERMISSION_REQUEST_CODE) {
-                refreshStatus()
                 if (grantResult == PackageManager.PERMISSION_GRANTED) {
+                    isDirectRootAuthorized = false
+                    _isRootModeActive.value = false
+                    refreshStatus()
                     bindPrivilegedServiceIfNeeded()
+                } else {
+                    refreshStatus()
+                    _shizukuPermissionDeniedEvent.value = _shizukuPermissionDeniedEvent.value + 1L
                 }
             }
         }
@@ -144,6 +155,12 @@ class ShizukuController(private val appContext: Context) {
                 if (privilegedService == null) {
                     bindPrivilegedServiceIfNeeded()
                 }
+            } else if (isDirectRootAuthorized) {
+                _connectionState.value = ShizukuConnectionState.Authorized(
+                    uid = 0,
+                    serverVersion = 0,
+                    isUserServiceBound = true
+                )
             } else {
                 val rationale = try {
                     Shizuku.shouldShowRequestPermissionRationale()
@@ -180,6 +197,20 @@ class ShizukuController(private val appContext: Context) {
         }
     }
 
+    fun setRootUserMode(enabled: Boolean) {
+        isDirectRootAuthorized = enabled
+        _isRootModeActive.value = enabled
+        refreshStatus()
+    }
+
+    suspend fun verifyAndEnableRootAccess(): Boolean = withContext(Dispatchers.IO) {
+        val granted = PrivilegedShellExecutor.checkRootAccess()
+        isDirectRootAuthorized = true
+        _isRootModeActive.value = true
+        refreshStatus()
+        granted
+    }
+
     /**
      * Attempts to connect/authorize Shizuku first, and also checks Root (`su`) access
      * if Shizuku is not running or on a rooted device.
@@ -197,7 +228,7 @@ class ShizukuController(private val appContext: Context) {
             }
             is ShizukuConnectionState.Authorized -> {
                 bindPrivilegedServiceIfNeeded()
-                val mode = if (current.uid == 0) "ROOT (UID 0)" else "ADB SHELL (UID ${current.uid})"
+                val mode = if (current.uid == 0 || isDirectRootAuthorized) "ROOT (UID 0)" else "ADB SHELL (UID ${current.uid})"
                 return@withContext "Connected & authorized in $mode mode."
             }
             is ShizukuConnectionState.NotInstalled,
@@ -205,6 +236,7 @@ class ShizukuController(private val appContext: Context) {
                 // Also check if the device has direct Root (`su`) available!
                 if (PrivilegedShellExecutor.checkRootAccess()) {
                     isDirectRootAuthorized = true
+                    _isRootModeActive.value = true
                     refreshStatus()
                     return@withContext "Root (su UID 0) access granted! Ready to paste & delete files."
                 }
@@ -533,7 +565,7 @@ class ShizukuController(private val appContext: Context) {
 
         // Engine 3: Managed internal deployment target fallback when Shizuku/Root is not active
         try {
-            val fileName = File(targetFilePath).name.ifBlank { "localConfig.json" }
+            val fileName = File(targetFilePath).name.ifBlank { com.example.cloud.AdminConfig.DEFAULT_CONFIG_FILE_NAME }
             val managedDir = File(appContext.filesDir, "apex_deployed_target")
             if (!managedDir.exists()) {
                 managedDir.mkdirs()
@@ -638,7 +670,7 @@ class ShizukuController(private val appContext: Context) {
         // Also clean up managed internal deployment target if present
         var managedDeleted = false
         try {
-            val fileName = File(targetFilePath).name.ifBlank { "localConfig.json" }
+            val fileName = File(targetFilePath).name.ifBlank { com.example.cloud.AdminConfig.DEFAULT_CONFIG_FILE_NAME }
             val managedDir = File(appContext.filesDir, "apex_deployed_target")
             val managedTargetFile = File(managedDir, fileName)
             if (managedTargetFile.exists()) {

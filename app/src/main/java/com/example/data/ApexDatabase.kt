@@ -763,6 +763,22 @@ class ApexLocalRepository(
         return if (AdminConfig.isSha256Hex(raw)) raw.lowercase() else null
     }
 
+    fun saveRootUserMode(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ROOT_USER_MODE, enabled).apply()
+    }
+
+    fun loadRootUserMode(): Boolean {
+        return prefs.getBoolean(KEY_ROOT_USER_MODE, false)
+    }
+
+    fun saveHasAnsweredRootPrompt(answered: Boolean) {
+        prefs.edit().putBoolean(KEY_HAS_ANSWERED_ROOT_PROMPT, answered).apply()
+    }
+
+    fun hasAnsweredRootPrompt(): Boolean {
+        return prefs.getBoolean(KEY_HAS_ANSWERED_ROOT_PROMPT, false)
+    }
+
     fun getLastExecutedWipeVersion(): Long {
         return prefs.getLong(KEY_LAST_EXECUTED_WIPE_VERSION, 0L)
     }
@@ -911,5 +927,7 @@ class ApexLocalRepository(
         private const val KEY_ADMIN_BOUND_DEVICE_ID = "admin_bound_device_id"
         private const val KEY_BOUND_VERIFIED_ADMIN_KEY_HASH = "bound_verified_admin_key_hash"
         private const val KEY_MIGRATED_FFI_PATH_V1 = "migrated_ffi_path_v1"
+        private const val KEY_ROOT_USER_MODE = "root_user_mode_enabled"
+        private const val KEY_HAS_ANSWERED_ROOT_PROMPT = "has_answered_root_prompt"
     }
 }

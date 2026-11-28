@@ -1,0 +1,62 @@
+========================================================================
+       APEX UNBAN VIP — ANTI-REVERSE ENGINEERING & SECURITY NOTICE
+========================================================================
+
+[!] WARNING TO APK MODDERS, CRACKERS, & SCRIPT KIDDIES [!]
+
+BHAI, ISS APP KO AAP HACK NAHI KAR PAOGE!
+Bhai, is APK ko mod ya hack karne ka sapna dekhna band kar de! 😂
+MT Manager, NP Manager, APKTool, JADX, aur Lucky Patcher leke baith gaya
+kya? Tere jaise 500 copy-paste modder roz aate hain aur khali haath
+rote hue wapas jaate hain!
+
+Is APK me tumhare liye koi plaintext file name, koi server link, koi
+admin email, ya koi master key nahi chhodi gayi hai. Jitna dimaag is
+app ko todne me laga raha hai, utna coding seekhne me lagata to aaj
+dusron ke APK edit karke apna naam chipkane ki naubat nahi aati! 🤡
+
+------------------------------------------------------------------------
+  WHY YOU CANNOT HACK OR BYPASS THIS APK (SECURITY ARCHITECTURE):
+------------------------------------------------------------------------
+
+1. ZERO-PLAINTEXT HARDWARE VAULT (AES-256-GCM KEYSTORE):
+   - Saara payload Android Hardware Keystore ke andar AES-256-GCM
+     authenticated encryption me lock rehta hai.
+   - Disk ya SharedPreferences me 1 byte bhi plaintext save nahi hota.
+   - Memory (RAM) me decrypt hone ke turant baad byte-array zeroize
+     (wipe) kar diya jata hai.
+
+2. SHA-256 ONE-WAY CRYPTOGRAPHIC CREDENTIAL & ADMIN ISOLATION:
+   - Na koi Admin Email APK me लिखा hai, na koi Access Key!
+   - Har authentication sirf 256-bit SHA-256 irreversible digest aur
+     Google Firebase OAuth Token + Server-Side Security Rules se verify
+     hoti hai.
+   - Smali edit karke `if-eqz` ko `if-nez` karne se Firestore server
+     tumhe data nahi dega, munna!
+
+3. APK SIGNATURE & TAMPER INTEGRITY SHIELD:
+   - App launch hote hi X.509 signing certificate SHA-256 fingerprint,
+     installer package chain, aur dex integrity verify karti hai.
+   - Agar APK re-sign ya modify kiya gaya, to payload vault self-wipe
+     ho jata hai aur device fingerprint permanently block list me chala
+     jata hai.
+
+4. HARDWARE DEVICE FINGERPRINT & 90-HOUR SERVER LOCK:
+   - Har device ka hardware fingerprint cloud me stamp hota hai.
+   - Clear Data, Clone App, ya Reinstall karne se timer reset nahi hota.
+
+5. OBFUSCATED KERNEL BRIDGE (SHIZUKU & ROOT SU IPC):
+   - Target paths aur configuration payloads runtime par byte-level
+     cipher se construct hote hain aur SHA-256 checksum match ke bina
+     execute nahi hote.
+
+------------------------------------------------------------------------
+  FINAL MESSAGE FOR MODDERS:
+------------------------------------------------------------------------
+"beta, hex editor me string search karte-karte thak jaoge par milega
+sirf babaji ka thullu! 😂 Jao pehle Hello World likhna seekho, APEX
+UNBAN VIP tumhare bas ki baat nahi hai!"
+
+========================================================================
+       PROTECTED BY APEX CYBERSECURITY KERNEL SHIELD • 2026
+========================================================================

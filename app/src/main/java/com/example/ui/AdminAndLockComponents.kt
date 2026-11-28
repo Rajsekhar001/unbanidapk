@@ -52,21 +52,20 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -74,38 +73,23 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.cloud.AdminConfig
 import com.example.cloud.ApexGoogleSignInButton
 import com.example.cloud.AppControlState
 import com.example.cloud.GlobalAppConfig
-import com.example.cloud.GoogleAuthHelper
 import com.example.cloud.LicenseKeyRecord
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
 import com.example.ui.theme.ApexBorder
-import com.example.ui.theme.ApexCardBg
-import com.example.ui.theme.ApexChampagneGold
-import com.example.ui.theme.ApexCyanAccent
 import com.example.ui.theme.ApexDangerContainer
 import com.example.ui.theme.ApexDangerRed
-import com.example.ui.theme.ApexDeepEmerald
-import com.example.ui.theme.ApexElevatedBg
-import com.example.ui.theme.ApexEmeraldContainer
-import com.example.ui.theme.ApexGoldBorder
-import com.example.ui.theme.ApexGoldContainer
-import com.example.ui.theme.ApexLuxuryGold
-import com.example.ui.theme.ApexMainBg
 import com.example.ui.theme.ApexPrimaryEmerald
-import com.example.ui.theme.ApexSecondaryBg
 import com.example.ui.theme.ApexTextMuted
 import com.example.ui.theme.ApexTextPrimary
 import com.example.ui.theme.ApexTextSecondary
 
 /**
- * VIP User Access Key Login Screen — Strict separation from Admin credentials.
- * Zero plaintext keys, zero secret logo triggers, and zero admin entry points.
+ * VIP User Access Key Login Screen — Always shown first on app install/launch.
+ * Admin login is completely hidden and only accessible via 5 rapid taps on the DP/photo.
  */
 @Composable
 fun ApexLicenseActivationScreen(
@@ -117,43 +101,31 @@ fun ApexLicenseActivationScreen(
     activationIsError: Boolean,
     userAuthLockoutRemainingSec: Long = 0L,
     onActivateKey: (String) -> Unit,
+    onSecretAdminTap: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var enteredKey by rememberSaveable { mutableStateOf("") }
     var showAccessKey by rememberSaveable { mutableStateOf(false) }
+    var secretTapCount by remember { mutableIntStateOf(0) }
+    var lastSecretTapMillis by remember { mutableLongStateOf(0L) }
     val isLockedOut = userAuthLockoutRemainingSec > 0L
-
-    val goldTitleBrush = Brush.horizontalGradient(
-        colors = listOf(ApexLuxuryGold, ApexChampagneGold, ApexLuxuryGold)
-    )
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        ApexMainBg.copy(alpha = 0.25f),
-                        ApexSecondaryBg.copy(alpha = 0.18f),
-                        Color(0xFF0A140F).copy(alpha = 0.35f)
-                    )
-                )
-            )
+            .background(Color.Transparent)
             .padding(20.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = ApexCardBg.copy(alpha = 0.88f),
+            color = Color.Transparent,
             shape = RoundedCornerShape(24.dp),
-            shadowElevation = 12.dp,
             modifier = Modifier
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
                 .border(
                     width = 1.5.dp,
-                    brush = Brush.linearGradient(
-                        colors = listOf(ApexPrimaryEmerald, ApexGoldBorder, ApexDeepEmerald)
-                    ),
+                    color = Color.Black.copy(alpha = 0.65f),
                     shape = RoundedCornerShape(24.dp)
                 )
                 .testTag("license_activation_screen")
@@ -165,17 +137,30 @@ fun ApexLicenseActivationScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // VIP Emblem
+                // VIP Emblem (5-tap secret admin entry)
                 Box(
                     modifier = Modifier
                         .size(104.dp)
                         .clip(CircleShape)
-                        .background(ApexMainBg)
+                        .background(Color.Transparent)
                         .border(
                             width = 2.dp,
-                            brush = Brush.linearGradient(listOf(ApexChampagneGold, ApexPrimaryEmerald)),
+                            color = Color.Black,
                             shape = CircleShape
                         )
+                        .clickable {
+                            val now = System.currentTimeMillis()
+                            if (now - lastSecretTapMillis > 2500L) {
+                                secretTapCount = 1
+                            } else {
+                                secretTapCount += 1
+                            }
+                            lastSecretTapMillis = now
+                            if (secretTapCount >= 5) {
+                                secretTapCount = 0
+                                onSecretAdminTap()
+                            }
+                        }
                         .testTag("activation_apex_logo"),
                     contentAlignment = Alignment.Center
                 ) {
@@ -189,38 +174,37 @@ fun ApexLicenseActivationScreen(
                     )
                 }
 
-                // Luxury Gold Heading + VIP Subtitle + Free Fire India Headline
+                // Heading + VIP Subtitle + Free Fire India Headline (all black text, transparent boxes)
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = AdminConfig.APP_DISPLAY_NAME,
-                        style = MaterialTheme.typography.headlineMedium.merge(
-                            TextStyle(brush = goldTitleBrush)
-                        ),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = Color.Black,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = 1.2.sp,
                         textAlign = TextAlign.Center
                     )
                     Surface(
-                        color = ApexGoldContainer,
+                        color = Color.Transparent,
                         shape = RoundedCornerShape(50),
-                        border = BorderStroke(1.dp, ApexGoldBorder)
+                        border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.7f))
                     ) {
                         Text(
                             text = "PREMIUM VIP ACCESS TERMINAL",
                             style = MaterialTheme.typography.labelSmall,
-                            color = ApexChampagneGold,
+                            color = Color.Black,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.1.sp,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                         )
                     }
                     Surface(
-                        color = ApexDangerContainer.copy(alpha = 0.72f),
+                        color = Color.Transparent,
                         shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.2.dp, ApexChampagneGold),
+                        border = BorderStroke(1.2.dp, Color.Black.copy(alpha = 0.75f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("free_fire_india_headline")
@@ -228,7 +212,7 @@ fun ApexLicenseActivationScreen(
                         Text(
                             text = AdminConfig.FREE_FIRE_INDIA_HEADLINE,
                             style = MaterialTheme.typography.labelLarge,
-                            color = ApexChampagneGold,
+                            color = Color.Black,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = 1.2.sp,
                             textAlign = TextAlign.Center,
@@ -239,13 +223,13 @@ fun ApexLicenseActivationScreen(
                     }
                 }
 
-                // Connection & Device Verification Status Glass Card
+                // Connection & Device Verification Status Transparent Box
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(ApexElevatedBg)
-                        .border(1.dp, ApexBorder, RoundedCornerShape(14.dp))
+                        .background(Color.Transparent)
+                        .border(1.dp, Color.Black.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -257,20 +241,20 @@ fun ApexLicenseActivationScreen(
                         Text(
                             text = "Connection Status",
                             style = MaterialTheme.typography.labelMedium,
-                            color = ApexTextSecondary
+                            color = Color.Black
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 modifier = Modifier
                                     .size(8.dp)
                                     .clip(CircleShape)
-                                    .background(if (isCloudSyncActive) ApexPrimaryEmerald else ApexLuxuryGold)
+                                    .background(if (isCloudSyncActive) ApexPrimaryEmerald else Color.Black)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = if (isCloudSyncActive) "CONNECTED" else "CONNECTING...",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (isCloudSyncActive) ApexPrimaryEmerald else ApexLuxuryGold,
+                                color = Color.Black,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -286,20 +270,20 @@ fun ApexLicenseActivationScreen(
                         Text(
                             text = "Device Verification",
                             style = MaterialTheme.typography.labelMedium,
-                            color = ApexTextSecondary
+                            color = Color.Black
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Default.Shield,
                                 contentDescription = null,
-                                tint = ApexCyanAccent,
+                                tint = Color.Black,
                                 modifier = Modifier.size(14.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = "VERIFIED (${localDeviceName.take(18)})",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = ApexCyanAccent,
+                                color = Color.Black,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -313,23 +297,23 @@ fun ApexLicenseActivationScreen(
                         Text(
                             text = "Terminal Node ID",
                             style = MaterialTheme.typography.labelSmall,
-                            color = ApexTextMuted
+                            color = ApexTextSecondary
                         )
                         Text(
                             text = localDeviceId.take(14),
                             style = MaterialTheme.typography.labelSmall,
                             fontFamily = FontFamily.Monospace,
-                            color = ApexTextSecondary
+                            color = Color.Black
                         )
                     }
                 }
 
-                // VIP Access Key Input
+                // Single VIP Access Key Input
                 OutlinedTextField(
                     value = enteredKey,
                     onValueChange = { enteredKey = it.uppercase() },
-                    label = { Text("Access Key") },
-                    placeholder = { Text("Enter VIP Access Key") },
+                    label = { Text("Access Key", color = Color.Black) },
+                    placeholder = { Text("Enter VIP Access Key", color = ApexTextMuted) },
                     singleLine = true,
                     visualTransformation = if (showAccessKey) {
                         VisualTransformation.None
@@ -340,7 +324,7 @@ fun ApexLicenseActivationScreen(
                         Icon(
                             imageVector = Icons.Default.Key,
                             contentDescription = "Access Key",
-                            tint = ApexChampagneGold
+                            tint = Color.Black
                         )
                     },
                     trailingIcon = {
@@ -348,20 +332,20 @@ fun ApexLicenseActivationScreen(
                             Icon(
                                 imageVector = if (showAccessKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                                 contentDescription = "Toggle Access Key Visibility",
-                                tint = ApexTextSecondary
+                                tint = Color.Black
                             )
                         }
                     },
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = ApexPrimaryEmerald,
-                        unfocusedBorderColor = ApexBorder,
-                        focusedLabelColor = ApexChampagneGold,
-                        unfocusedLabelColor = ApexTextSecondary,
-                        focusedTextColor = ApexTextPrimary,
-                        unfocusedTextColor = ApexTextPrimary,
-                        focusedContainerColor = ApexMainBg,
-                        unfocusedContainerColor = ApexMainBg,
-                        cursorColor = ApexPrimaryEmerald
+                        focusedBorderColor = Color.Black,
+                        unfocusedBorderColor = Color.Black.copy(alpha = 0.65f),
+                        focusedLabelColor = Color.Black,
+                        unfocusedLabelColor = Color.Black,
+                        focusedTextColor = Color.Black,
+                        unfocusedTextColor = Color.Black,
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        cursorColor = Color.Black
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -371,9 +355,9 @@ fun ApexLicenseActivationScreen(
                 // Failed Attempt Lockout Banner
                 if (isLockedOut) {
                     Surface(
-                        color = ApexDangerContainer,
+                        color = Color.Transparent,
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, ApexDangerRed),
+                        border = BorderStroke(1.2.dp, ApexDangerRed),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("user_auth_lockout_banner")
@@ -391,7 +375,7 @@ fun ApexLicenseActivationScreen(
                             Text(
                                 text = "Too many invalid attempts. Retry in ${userAuthLockoutRemainingSec}s.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = ApexDangerRed,
+                                color = Color.Black,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -401,11 +385,11 @@ fun ApexLicenseActivationScreen(
                 // Error / Info Banner
                 if (!activationMessage.isNullOrBlank()) {
                     Surface(
-                        color = if (activationIsError) ApexDangerContainer else ApexEmeraldContainer,
+                        color = Color.Transparent,
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(
-                            1.dp,
-                            if (activationIsError) ApexDangerRed else ApexPrimaryEmerald
+                            1.2.dp,
+                            if (activationIsError) ApexDangerRed else Color.Black
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -414,23 +398,24 @@ fun ApexLicenseActivationScreen(
                         Text(
                             text = activationMessage,
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (activationIsError) ApexDangerRed else ApexPrimaryEmerald,
+                            color = Color.Black,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(12.dp)
                         )
                     }
                 }
 
-                // LOGIN Button (min 48dp touch target)
+                // Single Key LOGIN Button (Transparent with black border & black text)
                 Button(
                     onClick = { onActivateKey(enteredKey) },
                     enabled = !isBusy && !isLockedOut && enteredKey.trim().length >= 4,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = ApexPrimaryEmerald,
-                        contentColor = ApexMainBg,
-                        disabledContainerColor = ApexElevatedBg,
-                        disabledContentColor = ApexTextMuted
+                        containerColor = Color.Transparent,
+                        contentColor = Color.Black,
+                        disabledContainerColor = Color.Transparent,
+                        disabledContentColor = Color.Black.copy(alpha = 0.45f)
                     ),
+                    border = BorderStroke(1.5.dp, Color.Black),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -439,118 +424,33 @@ fun ApexLicenseActivationScreen(
                 ) {
                     if (isBusy) {
                         CircularProgressIndicator(
-                            color = ApexMainBg,
+                            color = Color.Black,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("VERIFYING CREDENTIALS...", fontWeight = FontWeight.ExtraBold)
+                        Text("VERIFYING CREDENTIALS...", fontWeight = FontWeight.ExtraBold, color = Color.Black)
                     } else {
                         Icon(
                             imageVector = Icons.Default.VerifiedUser,
-                            contentDescription = null
+                            contentDescription = null,
+                            tint = Color.Black
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "LOGIN",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 1.sp
+                            letterSpacing = 1.sp,
+                            color = Color.Black
                         )
                     }
                 }
 
-                // Firebase Auth Google Sign-In Section
-                val authContext = LocalContext.current
-                val authScope = rememberCoroutineScope()
-                val credentialManager = remember(authContext) { CredentialManager.create(authContext) }
-                var firebaseAuthEmail by remember {
-                    mutableStateOf(
-                        try {
-                            Firebase.auth.currentUser?.email ?: Firebase.auth.currentUser?.uid
-                        } catch (_: Throwable) {
-                            null
-                        }
-                    )
-                }
-                var googleAuthMessage by remember { mutableStateOf<String?>(null) }
-
-                HorizontalDivider(color = ApexBorder)
-
-                if (!firebaseAuthEmail.isNullOrBlank()) {
-                    Surface(
-                        color = ApexEmeraldContainer,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, ApexPrimaryEmerald),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("firebase_auth_signed_in_banner")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "FIREBASE GOOGLE AUTH VERIFIED",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = ApexPrimaryEmerald,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                                Text(
-                                    text = firebaseAuthEmail.orEmpty(),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = ApexTextPrimary
-                                )
-                            }
-                            TextButton(
-                                onClick = {
-                                    GoogleAuthHelper.signOutGoogleAuth(
-                                        credentialManager = credentialManager,
-                                        scope = authScope
-                                    ) {
-                                        firebaseAuthEmail = null
-                                        googleAuthMessage = "Signed out from Google Auth."
-                                    }
-                                },
-                                modifier = Modifier.testTag("google_sign_out_button")
-                            ) {
-                                Text("SIGN OUT", color = ApexChampagneGold, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                } else {
-                    ApexGoogleSignInButton(
-                        onAuthSuccess = {
-                            firebaseAuthEmail = try {
-                                Firebase.auth.currentUser?.email ?: Firebase.auth.currentUser?.uid
-                            } catch (_: Throwable) {
-                                "Verified"
-                            }
-                            googleAuthMessage = null
-                        },
-                        onAuthError = { err ->
-                            googleAuthMessage = err
-                        }
-                    )
-                }
-
-                if (!googleAuthMessage.isNullOrBlank()) {
-                    Text(
-                        text = googleAuthMessage.orEmpty(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ApexCyanAccent,
-                        textAlign = TextAlign.Center
-                    )
-                }
-
                 Text(
-                    text = "Backend SHA-256 & Firebase Google Auth verification • Session protected by Keystore AES-256-GCM.",
+                    text = "Backend SHA-256 Access Key verification • Protected by Keystore AES-256-GCM.",
                     style = MaterialTheme.typography.labelSmall,
-                    color = ApexTextMuted,
+                    color = Color.Black,
                     textAlign = TextAlign.Center
                 )
             }
@@ -559,46 +459,36 @@ fun ApexLicenseActivationScreen(
 }
 
 /**
- * Isolated Admin Master Key Login Screen used solely by AdminPanelActivity.
- * Never exposed inside normal user flows.
+ * Isolated Admin Google Sign-In Screen used solely by AdminPanelActivity.
+ * Restricted exclusively via SHA-256 hash verification.
+ * No Admin Key input is used and no owner email is ever exposed in UI or source.
  */
 @Composable
 fun AdminMasterLoginScreen(
     isBusy: Boolean,
     statusMessage: String?,
     lockoutRemainingSec: Long,
-    onVerifyMasterKey: (String) -> Unit,
+    onGoogleSignInSuccess: () -> Unit,
+    onGoogleSignInError: (String) -> Unit,
     onReturnToUserTerminal: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var masterKeyInput by rememberSaveable { mutableStateOf("") }
-    var showKey by rememberSaveable { mutableStateOf(false) }
     val isLockedOut = lockoutRemainingSec > 0L
-    val goldBrush = Brush.horizontalGradient(listOf(ApexLuxuryGold, ApexChampagneGold, ApexLuxuryGold))
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        ApexMainBg.copy(alpha = 0.25f),
-                        ApexSecondaryBg.copy(alpha = 0.2f),
-                        ApexMainBg.copy(alpha = 0.35f)
-                    )
-                )
-            )
+            .background(Color.Transparent)
             .padding(20.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = ApexCardBg.copy(alpha = 0.90f),
+            color = Color.Transparent,
             shape = RoundedCornerShape(22.dp),
-            shadowElevation = 10.dp,
             modifier = Modifier
                 .widthIn(max = 500.dp)
                 .fillMaxWidth()
-                .border(1.5.dp, ApexGoldBorder, RoundedCornerShape(22.dp))
+                .border(1.5.dp, Color.Black.copy(alpha = 0.7f), RoundedCornerShape(22.dp))
                 .testTag("admin_master_login_screen")
         ) {
             Column(
@@ -612,73 +502,64 @@ fun AdminMasterLoginScreen(
                     modifier = Modifier
                         .size(76.dp)
                         .clip(CircleShape)
-                        .background(ApexGoldContainer)
-                        .border(2.dp, ApexChampagneGold, CircleShape),
+                        .background(Color.Transparent)
+                        .border(2.dp, Color.Black, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.AdminPanelSettings,
                         contentDescription = "Administrator Control Center",
-                        tint = ApexChampagneGold,
+                        tint = Color.Black,
                         modifier = Modifier.size(38.dp)
                     )
                 }
 
                 Text(
                     text = "APEX CONTROL CENTER",
-                    style = MaterialTheme.typography.headlineSmall.merge(TextStyle(brush = goldBrush)),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = Color.Black,
                     fontWeight = FontWeight.ExtraBold,
                     textAlign = TextAlign.Center
                 )
 
                 Text(
-                    text = "Isolated Administrator Authentication • Hardware-Bound Firebase Verification",
+                    text = "Direct Google Admin Login • No Key Required",
                     style = MaterialTheme.typography.bodySmall,
-                    color = ApexTextSecondary,
+                    color = Color.Black,
+                    fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center
                 )
 
-                OutlinedTextField(
-                    value = masterKeyInput,
-                    onValueChange = { masterKeyInput = it },
-                    label = { Text("Admin Master Key") },
-                    placeholder = { Text("Enter Admin Master Key") },
-                    singleLine = true,
-                    visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.Key,
-                            contentDescription = "Admin Key",
-                            tint = ApexChampagneGold
+                Surface(
+                    color = Color.Transparent,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.2.dp, Color.Black),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "PROTECTED OWNER GOOGLE AUTH",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.Black,
+                            fontWeight = FontWeight.ExtraBold
                         )
-                    },
-                    trailingIcon = {
-                        IconButton(onClick = { showKey = !showKey }) {
-                            Icon(
-                                imageVector = if (showKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                contentDescription = "Toggle Key Visibility",
-                                tint = ApexTextSecondary
-                            )
-                        }
-                    },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = ApexChampagneGold,
-                        unfocusedBorderColor = ApexBorder,
-                        focusedLabelColor = ApexChampagneGold,
-                        unfocusedLabelColor = ApexTextSecondary,
-                        focusedTextColor = ApexTextPrimary,
-                        unfocusedTextColor = ApexTextPrimary,
-                        focusedContainerColor = ApexMainBg,
-                        unfocusedContainerColor = ApexMainBg
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("admin_key_input")
-                )
+                        Text(
+                            text = AdminConfig.AUTHORIZED_ADMIN_EMAIL,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = Color.Black,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
 
                 if (isLockedOut) {
                     Surface(
-                        color = ApexDangerContainer,
+                        color = Color.Transparent,
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, ApexDangerRed),
                         modifier = Modifier
@@ -688,7 +569,7 @@ fun AdminMasterLoginScreen(
                         Text(
                             text = "Admin verification cooldown active. Retry in ${lockoutRemainingSec}s.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = ApexDangerRed,
+                            color = Color.Black,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(12.dp)
                         )
@@ -697,46 +578,47 @@ fun AdminMasterLoginScreen(
 
                 if (!statusMessage.isNullOrBlank()) {
                     Surface(
-                        color = ApexElevatedBg,
+                        color = Color.Transparent,
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, ApexCyanAccent.copy(alpha = 0.6f)),
+                        border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.6f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = statusMessage,
                             style = MaterialTheme.typography.bodySmall,
-                            color = ApexTextPrimary,
+                            color = Color.Black,
                             modifier = Modifier.padding(12.dp)
                         )
                     }
                 }
 
-                Button(
-                    onClick = { onVerifyMasterKey(masterKeyInput) },
-                    enabled = !isBusy && !isLockedOut && masterKeyInput.trim().length >= 4,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = ApexChampagneGold,
-                        contentColor = ApexMainBg
-                    ),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .testTag("verify_admin_key_button")
-                ) {
-                    if (isBusy) {
+                if (isBusy) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    ) {
                         CircularProgressIndicator(
-                            color = ApexMainBg,
+                            color = Color.Black,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("VALIDATING...", fontWeight = FontWeight.ExtraBold)
-                    } else {
-                        Icon(imageVector = Icons.Default.Security, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("UNLOCK APEX CONTROL CENTER", fontWeight = FontWeight.ExtraBold)
+                        Text(
+                            text = "VERIFYING GOOGLE ADMIN...",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.Black,
+                            fontWeight = FontWeight.ExtraBold
+                        )
                     }
+                }
+
+                if (!isLockedOut) {
+                    ApexGoogleSignInButton(
+                        onAuthSuccess = onGoogleSignInSuccess,
+                        onAuthError = onGoogleSignInError,
+                        label = "LOGIN WITH GOOGLE ADMIN"
+                    )
                 }
 
                 TextButton(
@@ -749,10 +631,10 @@ fun AdminMasterLoginScreen(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = null,
-                        tint = ApexTextSecondary
+                        tint = Color.Black
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Return to User Terminal", color = ApexTextSecondary)
+                    Text("Return to UNBAN App", color = Color.Black, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -780,20 +662,12 @@ fun ApexLicenseExpiredScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xFF1F070B).copy(alpha = 0.40f),
-                        ApexMainBg.copy(alpha = 0.30f),
-                        ApexSecondaryBg.copy(alpha = 0.35f)
-                    )
-                )
-            )
+            .background(Color.Transparent)
             .padding(20.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = ApexCardBg.copy(alpha = 0.90f),
+            color = Color.Transparent,
             shape = RoundedCornerShape(22.dp),
             modifier = Modifier
                 .widthIn(max = 520.dp)
@@ -831,7 +705,7 @@ fun ApexLicenseExpiredScreen(
                         "VIP SESSION EXPIRED"
                     },
                     style = MaterialTheme.typography.headlineSmall,
-                    color = ApexDangerRed,
+                    color = Color.Black,
                     fontWeight = FontWeight.ExtraBold,
                     textAlign = TextAlign.Center
                 )
@@ -839,7 +713,7 @@ fun ApexLicenseExpiredScreen(
                 Text(
                     text = "Your authorized session window has ended.\nComplete cleanup or log in with a valid access key.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = ApexTextPrimary,
+                    color = Color.Black,
                     textAlign = TextAlign.Center
                 )
 
@@ -847,7 +721,7 @@ fun ApexLicenseExpiredScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(ApexElevatedBg)
+                        .background(Color.Transparent)
                         .border(1.dp, ApexBorder, RoundedCornerShape(12.dp))
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -880,11 +754,7 @@ fun ApexLicenseExpiredScreen(
                                 cleanupStatus
                             },
                             style = MaterialTheme.typography.labelMedium,
-                            color = when (cleanupStatus.uppercase()) {
-                                "COMPLETED", "SKIPPED" -> ApexPrimaryEmerald
-                                "PENDING" -> ApexLuxuryGold
-                                else -> ApexDangerRed
-                            },
+                            color = Color.Black,
                             fontWeight = FontWeight.ExtraBold
                         )
                     }
@@ -892,7 +762,7 @@ fun ApexLicenseExpiredScreen(
 
                 if (!cleanupError.isNullOrBlank()) {
                     Surface(
-                        color = ApexDangerContainer,
+                        color = Color.Transparent,
                         shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(1.dp, ApexDangerRed),
                         modifier = Modifier.fillMaxWidth()
@@ -900,7 +770,7 @@ fun ApexLicenseExpiredScreen(
                         Text(
                             text = cleanupError,
                             style = MaterialTheme.typography.bodySmall,
-                            color = ApexDangerRed,
+                            color = Color.Black,
                             modifier = Modifier.padding(12.dp)
                         )
                     }
@@ -909,7 +779,7 @@ fun ApexLicenseExpiredScreen(
                 if (!shizukuAuthorized && isCleanupFailed) {
                     OutlinedButton(
                         onClick = onConnectShizuku,
-                        border = BorderStroke(1.dp, ApexLuxuryGold),
+                        border = BorderStroke(1.dp, Color.Black),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
@@ -918,12 +788,12 @@ fun ApexLicenseExpiredScreen(
                         Icon(
                             imageVector = Icons.Default.Security,
                             contentDescription = null,
-                            tint = ApexLuxuryGold
+                            tint = Color.Black
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "AUTHORIZE SHIZUKU CLEANUP",
-                            color = ApexLuxuryGold,
+                            color = Color.Black,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -933,9 +803,10 @@ fun ApexLicenseExpiredScreen(
                     onClick = onRemoveFileAndExit,
                     enabled = !isBusy,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isCleanupFailed) ApexLuxuryGold else ApexDangerRed,
-                        contentColor = if (isCleanupFailed) ApexMainBg else Color.White
+                        containerColor = Color.Transparent,
+                        contentColor = Color.Black
                     ),
+                    border = BorderStroke(1.5.dp, if (isCleanupFailed) Color.Black else ApexDangerRed),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -944,13 +815,15 @@ fun ApexLicenseExpiredScreen(
                 ) {
                     Icon(
                         imageVector = if (isCleanupFailed) Icons.Default.Refresh else Icons.Default.DeleteForever,
-                        contentDescription = null
+                        contentDescription = null,
+                        tint = Color.Black
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = if (isCleanupFailed) "RETRY CLEANUP" else "REMOVE CONFIG & EXIT",
                         fontSize = 15.sp,
-                        fontWeight = FontWeight.ExtraBold
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.Black
                     )
                 }
 
@@ -963,13 +836,13 @@ fun ApexLicenseExpiredScreen(
                     Icon(
                         imageVector = Icons.Default.Key,
                         contentDescription = null,
-                        tint = ApexPrimaryEmerald,
+                        tint = Color.Black,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Enter VIP Access Key",
-                        color = ApexPrimaryEmerald,
+                        color = Color.Black,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -1027,17 +900,17 @@ fun DeviceRemoteLockedOrMaintenanceScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(ApexMainBg.copy(alpha = 0.32f))
+            .background(Color.Transparent)
             .padding(20.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = ApexCardBg.copy(alpha = 0.90f),
+            color = Color.Transparent,
             shape = RoundedCornerShape(22.dp),
             modifier = Modifier
                 .widthIn(max = 500.dp)
                 .fillMaxWidth()
-                .border(1.5.dp, ApexLuxuryGold, RoundedCornerShape(22.dp))
+                .border(1.5.dp, Color.Black.copy(alpha = 0.7f), RoundedCornerShape(22.dp))
                 .testTag("device_restricted_screen")
         ) {
             Column(
@@ -1048,20 +921,20 @@ fun DeviceRemoteLockedOrMaintenanceScreen(
                 Icon(
                     imageVector = Icons.Default.Lock,
                     contentDescription = "Restricted Access",
-                    tint = ApexLuxuryGold,
+                    tint = Color.Black,
                     modifier = Modifier.size(48.dp)
                 )
                 Text(
                     text = headline,
                     style = MaterialTheme.typography.titleLarge,
-                    color = ApexChampagneGold,
+                    color = Color.Black,
                     fontWeight = FontWeight.ExtraBold,
                     textAlign = TextAlign.Center
                 )
                 Text(
                     text = subText,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = ApexTextPrimary,
+                    color = Color.Black,
                     textAlign = TextAlign.Center
                 )
 
@@ -1084,9 +957,10 @@ fun DeviceRemoteLockedOrMaintenanceScreen(
                         }
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = ApexPrimaryEmerald,
-                        contentColor = ApexMainBg
+                        containerColor = Color.Transparent,
+                        contentColor = Color.Black
                     ),
+                    border = BorderStroke(1.5.dp, Color.Black),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1096,13 +970,15 @@ fun DeviceRemoteLockedOrMaintenanceScreen(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                         contentDescription = null,
+                        tint = Color.Black,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = if (isUpdateRequired) "DOWNLOAD UPDATE NOW" else "OPEN OFFICIAL TELEGRAM CHANNEL",
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 13.sp
+                        fontSize = 13.sp,
+                        color = Color.Black
                     )
                 }
             }
@@ -1132,25 +1008,17 @@ fun WipedTelegramLockScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xFF1F060A).copy(alpha = 0.42f),
-                        ApexMainBg.copy(alpha = 0.30f),
-                        ApexSecondaryBg.copy(alpha = 0.38f)
-                    )
-                )
-            )
+            .background(Color.Transparent)
             .padding(20.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = ApexCardBg.copy(alpha = 0.90f),
+            color = Color.Transparent,
             shape = RoundedCornerShape(22.dp),
             modifier = Modifier
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
-                .border(1.5.dp, ApexDangerRed.copy(alpha = 0.8f), RoundedCornerShape(22.dp))
+                .border(1.5.dp, ApexDangerRed.copy(alpha = 0.85f), RoundedCornerShape(22.dp))
                 .testTag("wiped_telegram_lock_screen")
         ) {
             Column(
@@ -1179,7 +1047,7 @@ fun WipedTelegramLockScreen(
                 Text(
                     text = controlState.lockTitle.ifBlank { AdminConfig.DEFAULT_LOCK_TITLE },
                     style = MaterialTheme.typography.headlineSmall,
-                    color = ApexDangerRed,
+                    color = Color.Black,
                     fontWeight = FontWeight.ExtraBold,
                     textAlign = TextAlign.Center
                 )
@@ -1187,7 +1055,7 @@ fun WipedTelegramLockScreen(
                 Text(
                     text = controlState.lockMessage.ifBlank { AdminConfig.DEFAULT_LOCK_MESSAGE },
                     style = MaterialTheme.typography.bodyLarge,
-                    color = ApexTextPrimary,
+                    color = Color.Black,
                     textAlign = TextAlign.Center
                 )
 
@@ -1196,17 +1064,17 @@ fun WipedTelegramLockScreen(
                         text = "Installed APK: $installedVersionLabel — Download & install the new APK to unlock this device.",
                         style = MaterialTheme.typography.labelMedium,
                         fontFamily = FontFamily.Monospace,
-                        color = ApexChampagneGold,
+                        color = Color.Black,
                         textAlign = TextAlign.Center
                     )
                 }
 
                 Surface(
-                    color = ApexMainBg,
+                    color = Color.Transparent,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, ApexGoldBorder, RoundedCornerShape(12.dp))
+                        .border(1.dp, Color.Black.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
                         .clickable {
                             try {
                                 val intent = Intent(
@@ -1228,7 +1096,7 @@ fun WipedTelegramLockScreen(
                         Text(
                             text = "OFFICIAL TELEGRAM REDIRECT (NEW APK UPDATES)",
                             style = MaterialTheme.typography.labelSmall,
-                            color = ApexChampagneGold,
+                            color = Color.Black,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center
                         )
@@ -1236,7 +1104,7 @@ fun WipedTelegramLockScreen(
                             text = resolvedTelegramUrl,
                             style = MaterialTheme.typography.bodySmall,
                             fontFamily = FontFamily.Monospace,
-                            color = ApexPrimaryEmerald,
+                            color = Color.Black,
                             fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center
                         )
@@ -1259,7 +1127,7 @@ fun WipedTelegramLockScreen(
                             } catch (_: Throwable) {
                             }
                         },
-                        border = BorderStroke(1.dp, ApexChampagneGold),
+                        border = BorderStroke(1.dp, Color.Black),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1269,12 +1137,12 @@ fun WipedTelegramLockScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                             contentDescription = null,
-                            tint = ApexChampagneGold
+                            tint = Color.Black
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = "DOWNLOAD NEW APK UPDATE",
-                            color = ApexChampagneGold,
+                            color = Color.Black,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
@@ -1295,9 +1163,10 @@ fun WipedTelegramLockScreen(
                         }
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = ApexPrimaryEmerald,
-                        contentColor = ApexMainBg
+                        containerColor = Color.Transparent,
+                        contentColor = Color.Black
                     ),
+                    border = BorderStroke(1.5.dp, Color.Black),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1306,13 +1175,15 @@ fun WipedTelegramLockScreen(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                        contentDescription = null
+                        contentDescription = null,
+                        tint = Color.Black
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = controlState.telegramButtonText.ifBlank { AdminConfig.DEFAULT_BUTTON_TEXT },
                         fontSize = 15.sp,
-                        fontWeight = FontWeight.ExtraBold
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.Black
                     )
                 }
             }

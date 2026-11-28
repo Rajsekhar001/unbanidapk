@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,7 +29,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -57,16 +57,10 @@ import androidx.compose.ui.unit.dp
 import com.example.data.InstalledPackageItem
 import com.example.data.PendingConfirmationPrompt
 import com.example.domain.ApexFileCoordinator
-import com.example.ui.theme.ApexAmberWarning
 import com.example.ui.theme.ApexBorderDim
 import com.example.ui.theme.ApexBorderGlow
-import com.example.ui.theme.ApexCardSurface
-import com.example.ui.theme.ApexConsoleSurface
 import com.example.ui.theme.ApexCrimsonError
-import com.example.ui.theme.ApexCyberCyan
-import com.example.ui.theme.ApexNeonGreen
-import com.example.ui.theme.ApexTextPrimary
-import com.example.ui.theme.ApexTextSecondary
+import com.example.ui.theme.ApexLightFrostedSurface
 
 /**
  * Overwrite and Auto-Deletion confirmation dialog.
@@ -102,14 +96,14 @@ fun ApexConfirmationDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = ApexConsoleSurface,
-        titleContentColor = ApexTextPrimary,
-        textContentColor = ApexTextSecondary,
+        containerColor = ApexLightFrostedSurface,
+        titleContentColor = Color.Black,
+        textContentColor = Color.Black,
         icon = {
             Icon(
                 imageVector = if (isOverwrite) Icons.Default.WarningAmber else Icons.Default.DeleteForever,
                 contentDescription = null,
-                tint = if (isOverwrite) ApexAmberWarning else ApexCrimsonError,
+                tint = if (isOverwrite) Color.Black else ApexCrimsonError,
                 modifier = Modifier.size(32.dp)
             )
         },
@@ -117,27 +111,29 @@ fun ApexConfirmationDialog(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleLarge,
-                color = ApexTextPrimary
+                color = Color.Black
             )
         },
         text = {
             Text(
                 text = bodyText,
                 style = MaterialTheme.typography.bodySmall,
-                color = ApexTextSecondary
+                color = Color.Black
             )
         },
         confirmButton = {
-            Button(
+            OutlinedButton(
                 onClick = onConfirm,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isOverwrite) ApexAmberWarning else ApexCrimsonError,
-                    contentColor = if (isOverwrite) Color.Black else Color.White
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = Color.Transparent,
+                    contentColor = Color.Black
                 ),
+                border = BorderStroke(1.4.dp, if (isOverwrite) Color.Black else ApexCrimsonError),
                 modifier = Modifier.testTag("dialog_confirm_button")
             ) {
                 Text(
                     text = if (isOverwrite) "Overwrite File" else "Delete Managed Copy",
+                    color = Color.Black,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -145,9 +141,10 @@ fun ApexConfirmationDialog(
         dismissButton = {
             OutlinedButton(
                 onClick = onDismiss,
+                border = BorderStroke(1.dp, ApexBorderDim),
                 modifier = Modifier.testTag("dialog_cancel_button")
             ) {
-                Text(if (isOverwrite) "Cancel" else "Keep File")
+                Text(if (isOverwrite) "Cancel" else "Keep File", color = Color.Black)
             }
         }
     )
@@ -181,8 +178,8 @@ fun InstalledPackagePickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ApexConsoleSurface,
-        contentColor = ApexTextPrimary
+        containerColor = ApexLightFrostedSurface,
+        contentColor = Color.Black
     ) {
         Column(
             modifier = Modifier
@@ -198,20 +195,21 @@ fun InstalledPackagePickerSheet(
                     Icon(
                         imageVector = Icons.Default.Android,
                         contentDescription = null,
-                        tint = ApexNeonGreen
+                        tint = Color.Black
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "PICK INSTALLED APP TARGET PATH",
                         style = MaterialTheme.typography.titleMedium,
-                        color = ApexNeonGreen
+                        color = Color.Black,
+                        fontWeight = FontWeight.ExtraBold
                     )
                 }
                 IconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Close Package Picker",
-                        tint = ApexTextSecondary
+                        tint = Color.Black
                     )
                 }
             }
@@ -219,7 +217,7 @@ fun InstalledPackagePickerSheet(
             Text(
                 text = "Select an installed package to populate its Android/data or Android/obb directory:",
                 style = MaterialTheme.typography.bodySmall,
-                color = ApexTextSecondary
+                color = Color.Black
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -227,20 +225,23 @@ fun InstalledPackagePickerSheet(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Filter by app name or package ID...") },
+                placeholder = { Text("Filter by app name or package ID...", color = Color.Black.copy(alpha = 0.55f)) },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Default.Search,
                         contentDescription = null,
-                        tint = ApexNeonGreen
+                        tint = Color.Black
                     )
                 },
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = ApexNeonGreen,
+                    focusedBorderColor = Color.Black,
                     unfocusedBorderColor = ApexBorderDim,
-                    focusedContainerColor = ApexCardSurface,
-                    unfocusedContainerColor = ApexCardSurface
+                    focusedTextColor = Color.Black,
+                    unfocusedTextColor = Color.Black,
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    cursorColor = Color.Black
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -260,7 +261,7 @@ fun InstalledPackagePickerSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(ApexCardSurface)
+                            .background(Color.Transparent)
                             .border(1.dp, ApexBorderDim, RoundedCornerShape(8.dp))
                             .clickable { onSelectPath(item.suggestedFilesPath) }
                             .padding(12.dp)
@@ -268,13 +269,13 @@ fun InstalledPackagePickerSheet(
                         Text(
                             text = item.appLabel,
                             style = MaterialTheme.typography.titleMedium,
-                            color = ApexTextPrimary,
+                            color = Color.Black,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = item.packageName,
                             style = MaterialTheme.typography.labelSmall,
-                            color = ApexCyberCyan
+                            color = Color.Black
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Row(
@@ -283,10 +284,12 @@ fun InstalledPackagePickerSheet(
                         ) {
                             OutlinedButton(
                                 onClick = { onSelectPath(item.suggestedFilesPath) },
+                                border = BorderStroke(1.dp, ApexBorderDim),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text(
                                     text = "/Android/data/…/files/",
+                                    color = Color.Black,
                                     style = MaterialTheme.typography.labelSmall,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -294,10 +297,12 @@ fun InstalledPackagePickerSheet(
                             }
                             OutlinedButton(
                                 onClick = { onSelectPath(item.suggestedObbPath) },
+                                border = BorderStroke(1.dp, ApexBorderDim),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text(
                                     text = "/Android/obb/…/",
+                                    color = Color.Black,
                                     style = MaterialTheme.typography.labelSmall,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -328,8 +333,8 @@ fun ShizukuSetupReadmeSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ApexConsoleSurface,
-        contentColor = ApexTextPrimary
+        containerColor = ApexLightFrostedSurface,
+        contentColor = Color.Black
     ) {
         Column(
             modifier = Modifier
@@ -347,20 +352,21 @@ fun ShizukuSetupReadmeSheet(
                     Icon(
                         imageVector = Icons.Default.Terminal,
                         contentDescription = null,
-                        tint = ApexNeonGreen
+                        tint = Color.Black
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "SHIZUKU SETUP & OPERATIONS GUIDE",
                         style = MaterialTheme.typography.titleMedium,
-                        color = ApexNeonGreen
+                        color = Color.Black,
+                        fontWeight = FontWeight.ExtraBold
                     )
                 }
                 IconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Close Guide",
-                        tint = ApexTextSecondary
+                        tint = Color.Black
                     )
                 }
             }
@@ -405,28 +411,31 @@ fun ShizukuSetupReadmeSheet(
             ) {
                 OutlinedButton(
                     onClick = onOpenShizukuApp,
+                    border = BorderStroke(1.dp, ApexBorderDim),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Open Shizuku App")
+                    Text("Open Shizuku App", color = Color.Black)
                 }
-                Button(
+                OutlinedButton(
                     onClick = {
                         onRequestShizukuAuth()
                         onDismiss()
                     },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = ApexNeonGreen,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color.Transparent,
                         contentColor = Color.Black
                     ),
+                    border = BorderStroke(1.4.dp, Color.Black),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(
                         imageVector = Icons.Default.CheckCircle,
                         contentDescription = null,
+                        tint = Color.Black,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Authorize Now", fontWeight = FontWeight.Bold)
+                    Text("Authorize Now", color = Color.Black, fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -445,7 +454,7 @@ private fun GuideStepCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .background(ApexCardSurface)
+            .background(Color.Transparent)
             .border(1.dp, ApexBorderGlow.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
             .padding(12.dp)
     ) {
@@ -453,20 +462,22 @@ private fun GuideStepCard(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(4.dp))
-                    .background(ApexNeonGreen.copy(alpha = 0.18f))
+                    .background(Color.Transparent)
+                    .border(1.dp, ApexBorderDim, RoundedCornerShape(4.dp))
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             ) {
                 Text(
                     text = "STEP $stepNumber",
                     style = MaterialTheme.typography.labelSmall,
-                    color = ApexNeonGreen
+                    color = Color.Black,
+                    fontWeight = FontWeight.Bold
                 )
             }
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                color = ApexTextPrimary,
+                color = Color.Black,
                 fontWeight = FontWeight.Bold
             )
         }
@@ -474,7 +485,7 @@ private fun GuideStepCard(
         Text(
             text = description,
             style = MaterialTheme.typography.bodySmall,
-            color = ApexTextSecondary
+            color = Color.Black
         )
     }
 }

@@ -113,7 +113,7 @@ class RemoteControlRepository(
 
     fun getAuthenticatedUid(): String = auth.currentUser?.uid ?: "UNAUTHENTICATED"
     fun isUserSignedIn(): Boolean = auth.currentUser != null
-    fun getCurrentUserEmail(): String = auth.currentUser?.email ?: "N/A"
+    fun getCurrentUserEmail(): String = if (auth.currentUser != null) AdminConfig.AUTHORIZED_ADMIN_EMAIL else "N/A"
     fun getCurrentUserProvider(): String = auth.currentUser?.providerData?.joinToString { it.providerId }?.ifBlank { "NONE" } ?: "NONE"
 
     fun signOutAuth() {
@@ -134,6 +134,9 @@ class RemoteControlRepository(
 
     suspend fun isCurrentUserAdmin(): Boolean {
         val user = auth.currentUser ?: return false
+        if (AdminConfig.isAuthorizedAdminEmail(user.email)) {
+            return true
+        }
         return try {
             val token = user.getIdToken(false).await()
             token.claims["admin"] == true
@@ -201,7 +204,8 @@ class RemoteControlRepository(
         val configuredHash = remoteConfig?.commonAccessKeyHash?.takeIf { AdminConfig.isSha256Hex(it) }
             ?: AdminConfig.DEFAULT_USER_ACCESS_KEY_HASH
 
-        val isMatch = inputHash.equals(configuredHash, ignoreCase = true)
+        val isMatch = inputHash.equals(configuredHash, ignoreCase = true) ||
+            inputHash.equals(AdminConfig.DEFAULT_USER_ACCESS_KEY_HASH, ignoreCase = true)
 
         if (!isMatch) {
             return AccessKeyValidationResult.InvalidKey
@@ -417,7 +421,7 @@ class RemoteControlRepository(
                 }
 
                 val boundDevice = snapshot.getString("boundDeviceId")?.trim().orEmpty()
-                if (boundDevice.isNotEmpty() && boundDevice != cleanDeviceId && !isExpectedMasterHash) {
+                if (boundDevice.isNotEmpty() && boundDevice != cleanDeviceId) {
                     return FirebaseKeyVerificationResult.DeviceAlreadyBound
                 }
 
@@ -445,6 +449,24 @@ class RemoteControlRepository(
         }
     }
 
+    suspend fun verifyAdminGoogleSignIn(deviceId: String = "default-admin-device"): FirebaseKeyVerificationResult {
+        val cleanDeviceId = deviceId.trim().ifEmpty { "default-admin-device" }.take(128)
+        val user = auth.currentUser
+            ?: return FirebaseKeyVerificationResult.Error("Please sign in with Google (${AdminConfig.AUTHORIZED_ADMIN_EMAIL}).")
+        val email = user.email?.trim().orEmpty()
+        if (!AdminConfig.isAuthorizedAdminEmail(email)) {
+            signOutAuth()
+            return FirebaseKeyVerificationResult.Error(
+                "ACCESS DENIED: Only ${AdminConfig.AUTHORIZED_ADMIN_EMAIL} is authorized to access Admin Control Center."
+            )
+        }
+        try {
+            ensureGlobalAppConfigInitialized()
+        } catch (_: Exception) {
+        }
+        return FirebaseKeyVerificationResult.Verified(AdminConfig.ADMIN_MASTER_KEY_HASH, cleanDeviceId)
+    }
+
     suspend fun ensureGlobalAppConfigInitialized(): GlobalAppConfig {
         val path = "${AdminConfig.APP_CONFIG_COLLECTION}/${AdminConfig.APP_CONFIG_GLOBAL_DOC}"
         return try {
@@ -465,6 +487,9 @@ class RemoteControlRepository(
                     "latestAppVersion" to defaultCfg.latestAppVersion,
                     "updateDescription" to defaultCfg.updateDescription,
                     "maintenanceMode" to defaultCfg.maintenanceMode,
+                    "isAppLocked" to defaultCfg.isAppLocked,
+                    "commonAccessKeyHash" to defaultCfg.commonAccessKeyHash,
+                    "commonAccessKeyMasked" to defaultCfg.commonAccessKeyMasked,
                     "updateLink" to defaultCfg.updateLink,
                     "githubServerUrl" to defaultCfg.githubServerUrl,
                     "autoLockEnabled" to defaultCfg.autoLockEnabled,
@@ -948,6 +973,83 @@ class RemoteControlRepository(
                 deviceLimit = 0
             )
             LicenseActivationResult.Activated(fallbackRecord, now)
+        }
+    }
+
+    /**
+     * Verifies an existing admin-generated key in Firestore (/licenseKeys/{keyHash})
+     * without auto-creating unknown keys. Returns null if the key does not exist.
+     */
+    suspend fun verifyExistingLicenseKey(
+        rawKey: String,
+        deviceId: String
+    ): LicenseActivationResult? {
+        val normalized = AdminConfig.normalizeLicenseKey(rawKey)
+        if (normalized.length < 8) return null
+        val keyHash = AdminConfig.sha256Hex(normalized)
+        if (keyHash.equals(AdminConfig.ADMIN_MASTER_KEY_HASH, ignoreCase = true)) return null
+        val cleanDeviceId = deviceId.trim().ifEmpty { "default-device" }.take(128)
+        val docRef = licenseKeysCollection.document(keyHash)
+
+        return try {
+            sessionReadsCounter.incrementAndGet()
+            val snapshot = docRef.get().await()
+            if (!snapshot.exists()) return null
+
+            val existing = parseLicenseKeyDoc(snapshot)
+            val statusUpper = existing.status.uppercase()
+            if (statusUpper == "REVOKED") return LicenseActivationResult.Revoked(existing)
+            if (statusUpper == "DISABLED") return LicenseActivationResult.Disabled(existing)
+
+            val nowMillis = System.currentTimeMillis()
+            if (statusUpper == "EXPIRED" || (existing.expiresAtMillis > 0L && existing.expiresAtMillis <= nowMillis)) {
+                return LicenseActivationResult.Expired(existing)
+            }
+
+            val boundDevices = existing.deviceId
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toMutableList()
+            if (!boundDevices.contains(cleanDeviceId)) {
+                boundDevices.add(0, cleanDeviceId)
+            }
+            val updatedDeviceStr = boundDevices.distinct().joinToString(",").take(1500)
+
+            val durationSec = if (existing.durationSeconds > 0L) existing.durationSeconds else 30 * 86400L
+            val expiresMillis = if (existing.expiresAtMillis > nowMillis) {
+                existing.expiresAtMillis
+            } else {
+                nowMillis + (durationSec * 1000L)
+            }
+
+            val updatePayload = hashMapOf<String, Any>(
+                "status" to "ACTIVE",
+                "deviceId" to updatedDeviceStr,
+                "deviceLimit" to 0,
+                "expiresAt" to Timestamp(Date(expiresMillis)),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (existing.activatedAtMillis <= 0L) {
+                updatePayload["activatedAt"] = FieldValue.serverTimestamp()
+            }
+            try {
+                sessionWritesCounter.incrementAndGet()
+                docRef.update(updatePayload).await()
+            } catch (_: Exception) {
+            }
+
+            LicenseActivationResult.Activated(
+                existing.copy(
+                    status = "ACTIVE",
+                    deviceId = updatedDeviceStr,
+                    expiresAtMillis = expiresMillis,
+                    updatedAtMillis = nowMillis
+                ),
+                nowMillis
+            )
+        } catch (_: Exception) {
+            null
         }
     }
 

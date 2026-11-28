@@ -72,21 +72,19 @@ import com.example.cloud.AdminConfig
 import com.example.data.TerminalLineType
 import com.example.data.TerminalSessionStatus
 import com.example.domain.ApexFileCoordinator
-import com.example.ui.theme.ApexBorder
-import com.example.ui.theme.ApexChampagneGold
 import com.example.ui.theme.ApexCyanAccent
-import com.example.ui.theme.ApexDangerContainer
 import com.example.ui.theme.ApexDangerRed
-import com.example.ui.theme.ApexDeepEmerald
-import com.example.ui.theme.ApexEmeraldContainer
-import com.example.ui.theme.ApexGoldBorder
-import com.example.ui.theme.ApexGoldContainer
-import com.example.ui.theme.ApexLuxuryGold
-import com.example.ui.theme.ApexMainBg
+import com.example.ui.theme.ApexOverlayGlassSurface
 import com.example.ui.theme.ApexPrimaryEmerald
-import com.example.ui.theme.ApexTextMuted
-import com.example.ui.theme.ApexTextPrimary
-import com.example.ui.theme.ApexTextSecondary
+
+private val HackerBgTop = Color(0xFF031207)
+private val HackerBgMid = Color(0xFF061E0D)
+private val HackerBgBottom = Color(0xFF020B05)
+private val HackerPanelBg = Color(0xFF092412)
+private val HackerNeonGreen = Color(0xFF00FF66)
+private val HackerSoftGreen = Color(0xFF9EFFBE)
+private val HackerAlertBg = Color(0xFF28080A)
+private val HackerAlertBright = Color(0xFFFF5E66)
 
 private val hexStreamLines = listOf(
     "0x4F 0xA9 0x1C 0xE2 // AES-256-GCM",
@@ -103,7 +101,7 @@ fun MinimizedAppLogoBubble(
 ) {
     val isSwitchOn by coordinator.isOverlaySwitchOn.collectAsState()
     val borderColor by animateColorAsState(
-        targetValue = if (isSwitchOn) ApexPrimaryEmerald else ApexChampagneGold,
+        targetValue = if (isSwitchOn) HackerNeonGreen else HackerSoftGreen.copy(alpha = 0.85f),
         animationSpec = tween(250),
         label = "MinimizedBorderColor"
     )
@@ -112,7 +110,7 @@ fun MinimizedAppLogoBubble(
         modifier = Modifier
             .size(60.dp)
             .clip(CircleShape)
-            .background(ApexMainBg)
+            .background(HackerBgTop)
             .border(width = 2.dp, color = borderColor, shape = CircleShape)
             .pointerInput(Unit) {
                 detectDragGestures { change, dragAmount ->
@@ -139,8 +137,8 @@ fun MinimizedAppLogoBubble(
                 .padding(4.dp)
                 .size(11.dp)
                 .clip(CircleShape)
-                .background(if (isSwitchOn) ApexPrimaryEmerald else ApexCyanAccent)
-                .border(1.5.dp, ApexMainBg, CircleShape)
+                .background(if (isSwitchOn) HackerNeonGreen else ApexCyanAccent)
+                .border(1.5.dp, HackerBgTop, CircleShape)
         )
     }
 }
@@ -155,6 +153,7 @@ fun FloatingOverlayCompactCard(
     onStopAndExitApp: () -> Unit
 ) {
     val shizukuState by coordinator.shizukuState.collectAsState()
+    val isRootModeActive by coordinator.isRootModeActive.collectAsState()
     val isCloudSyncActive by coordinator.isCloudSyncActive.collectAsState()
     val isSwitchOn by coordinator.isOverlaySwitchOn.collectAsState()
     val isBusy by coordinator.isOperationInProgress.collectAsState()
@@ -165,6 +164,7 @@ fun FloatingOverlayCompactCard(
     val redAlertSec by coordinator.redAlertSecondsRemaining.collectAsState()
     val autoLockRemainingSec by coordinator.autoLockRemainingSeconds.collectAsState()
     val isLicenseActive = coordinator.isLicenseCurrentlyActive()
+    val isPrivilegedReady = shizukuState.isAuthorized || isRootModeActive
 
     val isRedAlert = terminalStatus == TerminalSessionStatus.RED_ALERT_COUNTDOWN || redAlertSec != null
     val isProcessing10s = terminalStatus == TerminalSessionStatus.PROCESSING_10S || processingSec != null
@@ -191,14 +191,14 @@ fun FloatingOverlayCompactCard(
         label = "ScanBeamProgress"
     )
 
-    val stageLabel = remember(terminalStatus, processingSec, redAlertSec, isSwitchOn) {
+    val stageLabel = remember(terminalStatus, processingSec, redAlertSec, isSwitchOn, isRootModeActive) {
         when {
             isProcessing10s -> {
                 val elapsed = (11 - (processingSec ?: 1)).coerceIn(1, 10)
                 when {
                     elapsed <= 2 -> "[01] INITIALIZING SECURE SHELL STREAM"
                     elapsed <= 4 -> "[02] VALIDATING VIP CRYPTOGRAPHIC KEY"
-                    elapsed <= 6 -> "[03] VERIFYING SHIZUKU BINDER IPC"
+                    elapsed <= 6 -> if (isRootModeActive) "[03] VERIFYING ROOT SU STREAM" else "[03] VERIFYING SHIZUKU BINDER IPC"
                     elapsed <= 8 -> "[04] WRITING SHA-256 LOCAL CONFIG"
                     else -> "[05] SYNCHRONIZING INTEGRITY CHECKSUM"
                 }
@@ -227,9 +227,8 @@ fun FloatingOverlayCompactCard(
     val borderColor by animateColorAsState(
         targetValue = when {
             isRedAlert -> ApexDangerRed.copy(alpha = pulseAlpha)
-            isOpenIdSuccess || isSwitchOn -> ApexPrimaryEmerald
             terminalStatus == TerminalSessionStatus.DEPLOYMENT_FAILED -> ApexDangerRed
-            else -> ApexPrimaryEmerald.copy(alpha = 0.72f)
+            else -> HackerNeonGreen
         },
         animationSpec = tween(200),
         label = "OverlayBorderColor"
@@ -239,20 +238,28 @@ fun FloatingOverlayCompactCard(
 
     Box(
         modifier = Modifier
-            .width(314.dp)
+            .width(316.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xF5070B09))
+            .background(
+                brush = Brush.verticalGradient(
+                    colors = listOf(HackerBgTop, HackerBgMid, HackerBgBottom)
+                )
+            )
             .border(
-                width = if (isRedAlert || isOpenIdSuccess) 2.dp else 1.2.dp,
+                width = if (isRedAlert || isOpenIdSuccess) 2.dp else 1.5.dp,
                 color = borderColor,
                 shape = RoundedCornerShape(16.dp)
             )
             .testTag("floating_overlay_card")
     ) {
-        // Digital grid + scanning beam canvas background
+        // Digital matrix grid + scanning beam canvas background
         Canvas(modifier = Modifier.matchParentSize()) {
-            val step = 22.dp.toPx()
-            val gridColor = (if (isRedAlert) ApexDangerRed else ApexPrimaryEmerald).copy(alpha = 0.06f)
+            val step = 20.dp.toPx()
+            val gridColor = if (isRedAlert) {
+                ApexDangerRed.copy(alpha = 0.14f)
+            } else {
+                HackerNeonGreen.copy(alpha = 0.11f)
+            }
             var x = 0f
             while (x < size.width) {
                 drawLine(gridColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
@@ -268,7 +275,7 @@ fun FloatingOverlayCompactCard(
                 brush = Brush.verticalGradient(
                     colors = listOf(
                         Color.Transparent,
-                        (if (isRedAlert) ApexDangerRed else ApexPrimaryEmerald).copy(alpha = 0.14f),
+                        (if (isRedAlert) ApexDangerRed else HackerNeonGreen).copy(alpha = 0.18f),
                         Color.Transparent
                     ),
                     startY = (scanY - 24f).coerceAtLeast(0f),
@@ -280,7 +287,7 @@ fun FloatingOverlayCompactCard(
         }
 
         Column(
-            modifier = Modifier.padding(11.dp),
+            modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // Draggable Terminal Header
@@ -305,10 +312,10 @@ fun FloatingOverlayCompactCard(
                         modifier = Modifier
                             .size(32.dp)
                             .clip(CircleShape)
-                            .background(ApexMainBg)
+                            .background(HackerPanelBg)
                             .border(
-                                1.2.dp,
-                                if (isRedAlert) ApexDangerRed else ApexChampagneGold,
+                                1.5.dp,
+                                if (isRedAlert) ApexDangerRed else HackerNeonGreen,
                                 CircleShape
                             )
                             .clickable { onMinimizeToLogo() },
@@ -327,30 +334,30 @@ fun FloatingOverlayCompactCard(
                     Icon(
                         imageVector = Icons.Default.DragIndicator,
                         contentDescription = "Drag Floating Terminal",
-                        tint = ApexTextSecondary,
-                        modifier = Modifier.size(14.dp)
+                        tint = HackerNeonGreen,
+                        modifier = Modifier.size(15.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Column {
                         Text(
-                            text = "APEX UNBAN // TERMINAL",
+                            text = "APEX UNBAN // MATRIX",
                             fontFamily = FontFamily.Monospace,
                             fontSize = 10.sp,
-                            color = if (isRedAlert) ApexDangerRed else ApexPrimaryEmerald,
+                            color = if (isRedAlert) HackerAlertBright else HackerNeonGreen,
                             fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Surface(
-                            color = ApexGoldContainer,
+                            color = HackerPanelBg,
                             shape = RoundedCornerShape(4.dp),
-                            border = BorderStroke(0.6.dp, ApexGoldBorder)
+                            border = BorderStroke(0.8.dp, HackerNeonGreen.copy(alpha = 0.65f))
                         ) {
                             Text(
                                 text = AdminConfig.FREE_FIRE_INDIA_HEADLINE,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 8.sp,
-                                color = ApexChampagneGold,
+                                color = HackerSoftGreen,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                             )
@@ -365,7 +372,7 @@ fun FloatingOverlayCompactCard(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                         contentDescription = "Open Main Terminal",
-                        tint = ApexChampagneGold,
+                        tint = HackerNeonGreen,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -376,41 +383,45 @@ fun FloatingOverlayCompactCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xCC0D1410))
-                    .border(1.dp, ApexBorder, RoundedCornerShape(10.dp))
+                    .background(HackerPanelBg)
+                    .border(1.dp, HackerNeonGreen.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
                     .padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 OverlayHudRow(
                     label = "SYSTEM STATUS",
-                    value = if (shizukuState.isAuthorized) "SHIZUKU ONLINE" else "SHIZUKU STANDBY",
-                    valueColor = if (shizukuState.isAuthorized) ApexPrimaryEmerald else ApexLuxuryGold
+                    value = when {
+                        isRootModeActive -> "ROOT SU ACTIVE"
+                        shizukuState.isAuthorized -> "SHIZUKU ONLINE"
+                        else -> "SHIZUKU STANDBY"
+                    },
+                    valueColor = if (isPrivilegedReady) HackerNeonGreen else HackerAlertBright
                 )
                 OverlayHudRow(
                     label = "CONNECTION STATUS",
                     value = if (isCloudSyncActive) "FIREBASE SYNCED" else "RECONNECTING",
-                    valueColor = if (isCloudSyncActive) ApexCyanAccent else ApexLuxuryGold
+                    valueColor = HackerSoftGreen
                 )
                 OverlayHudRow(
                     label = "PROCESSING STATUS",
                     value = statusText,
-                    valueColor = if (isRedAlert) ApexDangerRed else if (isOpenIdSuccess) ApexPrimaryEmerald else ApexChampagneGold
+                    valueColor = if (isRedAlert) HackerAlertBright else HackerNeonGreen
                 )
                 OverlayHudRow(
                     label = "SESSION TIMER",
                     value = if (autoLockRemainingSec > 0L) AdminConfig.formatDurationHms(autoLockRemainingSec) else "ACTIVE",
-                    valueColor = ApexChampagneGold
+                    valueColor = HackerSoftGreen
                 )
                 OverlayHudRow(
                     label = "SECURITY STATUS",
                     value = if (!validatedUid.isNullOrBlank()) "UID $validatedUid • AES-256" else "AES-256-GCM VERIFIED",
-                    valueColor = ApexPrimaryEmerald
+                    valueColor = HackerNeonGreen
                 )
                 Text(
                     text = "${hexStreamLines[hexIdx]} • $stageLabel",
                     fontFamily = FontFamily.Monospace,
                     fontSize = 8.sp,
-                    color = ApexTextMuted,
+                    color = HackerSoftGreen.copy(alpha = 0.85f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -425,8 +436,8 @@ fun FloatingOverlayCompactCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(ApexEmeraldContainer)
-                        .border(1.dp, ApexPrimaryEmerald, RoundedCornerShape(8.dp))
+                        .background(HackerPanelBg)
+                        .border(1.dp, HackerNeonGreen, RoundedCornerShape(8.dp))
                         .padding(8.dp)
                         .testTag("overlay_processing_10s_banner"),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -441,20 +452,20 @@ fun FloatingOverlayCompactCard(
                             fontFamily = FontFamily.Monospace,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = ApexPrimaryEmerald
+                            color = HackerNeonGreen
                         )
                         Text(
                             text = "${secLeft}s",
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = ApexChampagneGold
+                            color = HackerNeonGreen
                         )
                     }
                     LinearProgressIndicator(
                         progress = { progressFraction },
-                        color = ApexPrimaryEmerald,
-                        trackColor = ApexMainBg,
+                        color = HackerNeonGreen,
+                        trackColor = HackerNeonGreen.copy(alpha = 0.2f),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(5.dp)
@@ -470,7 +481,7 @@ fun FloatingOverlayCompactCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(ApexDangerContainer.copy(alpha = pulseAlpha.coerceAtLeast(0.6f)))
+                        .background(HackerAlertBg)
                         .border(1.5.dp, ApexDangerRed, RoundedCornerShape(8.dp))
                         .padding(horizontal = 10.dp, vertical = 8.dp)
                         .testTag("overlay_red_alert_banner"),
@@ -480,7 +491,7 @@ fun FloatingOverlayCompactCard(
                     Icon(
                         imageVector = Icons.Default.WarningAmber,
                         contentDescription = "Red Alert Warning",
-                        tint = ApexDangerRed,
+                        tint = HackerAlertBright,
                         modifier = Modifier.size(20.dp)
                     )
                     Column(modifier = Modifier.weight(1f)) {
@@ -489,14 +500,14 @@ fun FloatingOverlayCompactCard(
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = Color.White
+                            color = HackerAlertBright
                         )
                         Text(
                             text = "FINALIZING LOCAL WORKFLOW INTEGRITY...",
                             fontFamily = FontFamily.Monospace,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
-                            color = ApexChampagneGold
+                            color = Color.White
                         )
                     }
                 }
@@ -508,8 +519,8 @@ fun FloatingOverlayCompactCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(ApexEmeraldContainer)
-                        .border(1.5.dp, ApexPrimaryEmerald, RoundedCornerShape(8.dp))
+                        .background(HackerPanelBg)
+                        .border(1.5.dp, HackerNeonGreen, RoundedCornerShape(8.dp))
                         .padding(horizontal = 10.dp, vertical = 8.dp)
                         .testTag("overlay_open_id_success_banner"),
                     verticalAlignment = Alignment.CenterVertically,
@@ -518,7 +529,7 @@ fun FloatingOverlayCompactCard(
                     Icon(
                         imageVector = Icons.Default.CheckCircle,
                         contentDescription = "Workflow Complete",
-                        tint = ApexPrimaryEmerald,
+                        tint = HackerNeonGreen,
                         modifier = Modifier.size(18.dp)
                     )
                     Column(modifier = Modifier.weight(1f)) {
@@ -527,13 +538,13 @@ fun FloatingOverlayCompactCard(
                             fontFamily = FontFamily.Monospace,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = ApexPrimaryEmerald
+                            color = HackerNeonGreen
                         )
                         Text(
                             text = "LOCAL WORKFLOW STATUS: VERIFIED",
                             fontFamily = FontFamily.Monospace,
                             fontSize = 8.sp,
-                            color = ApexChampagneGold
+                            color = HackerSoftGreen
                         )
                     }
                 }
@@ -544,22 +555,17 @@ fun FloatingOverlayCompactCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
-                    .background(ApexMainBg)
+                    .background(HackerBgBottom)
                     .border(
                         1.dp,
-                        if (isRedAlert) ApexDangerRed.copy(alpha = 0.7f) else ApexDeepEmerald,
+                        if (isRedAlert) ApexDangerRed else HackerNeonGreen.copy(alpha = 0.5f),
                         RoundedCornerShape(8.dp)
                     )
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 terminalLines.takeLast(4).forEach { line ->
-                    val color = when (line.type) {
-                        TerminalLineType.ERROR -> ApexDangerRed
-                        TerminalLineType.WARNING -> ApexChampagneGold
-                        TerminalLineType.DIAGNOSTIC -> ApexCyanAccent
-                        else -> ApexPrimaryEmerald
-                    }
+                    val color = if (line.type == TerminalLineType.ERROR) HackerAlertBright else HackerSoftGreen
                     Text(
                         text = "> ${line.text}",
                         fontFamily = FontFamily.Monospace,
@@ -582,12 +588,12 @@ fun FloatingOverlayCompactCard(
                             coordinator.setOverlaySwitch(turnOn = true, triggeredFromOverlay = true)
                         }
                     },
-                    enabled = !isBusy && shizukuState.isAuthorized && isLicenseActive,
+                    enabled = !isBusy && isPrivilegedReady && isLicenseActive,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = ApexPrimaryEmerald,
-                        contentColor = ApexMainBg,
-                        disabledContainerColor = ApexEmeraldContainer.copy(alpha = 0.5f),
-                        disabledContentColor = ApexTextSecondary
+                        containerColor = HackerNeonGreen,
+                        contentColor = Color.Black,
+                        disabledContainerColor = HackerPanelBg,
+                        disabledContentColor = HackerSoftGreen.copy(alpha = 0.4f)
                     ),
                     shape = RoundedCornerShape(8.dp),
                     contentPadding = PaddingValues(vertical = 0.dp, horizontal = 8.dp),
@@ -598,7 +604,7 @@ fun FloatingOverlayCompactCard(
                 ) {
                     if (isBusy) {
                         CircularProgressIndicator(
-                            color = if (isRedAlert) ApexDangerRed else ApexMainBg,
+                            color = if (isRedAlert) HackerAlertBright else HackerNeonGreen,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(13.dp)
                         )
@@ -629,14 +635,15 @@ fun FloatingOverlayCompactCard(
                     }
                 }
 
-                Button(
+                OutlinedButton(
                     onClick = {
                         coordinator.setOverlaySwitch(turnOn = false, triggeredFromOverlay = true)
                     },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = ApexDangerRed,
-                        contentColor = Color.White
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = HackerAlertBg,
+                        contentColor = HackerAlertBright
                     ),
+                    border = BorderStroke(1.5.dp, ApexDangerRed),
                     shape = RoundedCornerShape(8.dp),
                     contentPadding = PaddingValues(vertical = 0.dp, horizontal = 8.dp),
                     modifier = Modifier
@@ -647,6 +654,7 @@ fun FloatingOverlayCompactCard(
                     Icon(
                         imageVector = Icons.Default.Stop,
                         contentDescription = "STOP",
+                        tint = HackerAlertBright,
                         modifier = Modifier.size(15.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
@@ -654,7 +662,8 @@ fun FloatingOverlayCompactCard(
                         text = "STOP",
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 12.sp
+                        fontSize = 12.sp,
+                        color = HackerAlertBright
                     )
                 }
             }
@@ -666,8 +675,12 @@ fun FloatingOverlayCompactCard(
             ) {
                 OutlinedButton(
                     onClick = onMinimizeToLogo,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = HackerPanelBg,
+                        contentColor = HackerSoftGreen
+                    ),
                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-                    border = BorderStroke(1.dp, ApexPrimaryEmerald.copy(alpha = 0.6f)),
+                    border = BorderStroke(1.dp, HackerNeonGreen.copy(alpha = 0.65f)),
                     modifier = Modifier
                         .weight(1f)
                         .height(30.dp)
@@ -676,7 +689,7 @@ fun FloatingOverlayCompactCard(
                     Icon(
                         imageVector = Icons.Default.Minimize,
                         contentDescription = "Minimize Overlay",
-                        tint = ApexPrimaryEmerald,
+                        tint = HackerSoftGreen,
                         modifier = Modifier.size(11.dp)
                     )
                     Spacer(modifier = Modifier.width(3.dp))
@@ -684,7 +697,7 @@ fun FloatingOverlayCompactCard(
                         text = "MIN",
                         fontFamily = FontFamily.Monospace,
                         fontSize = 9.sp,
-                        color = ApexPrimaryEmerald,
+                        color = HackerSoftGreen,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
                     )
@@ -692,8 +705,12 @@ fun FloatingOverlayCompactCard(
 
                 OutlinedButton(
                     onClick = onHideOverlay,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = HackerPanelBg,
+                        contentColor = HackerSoftGreen
+                    ),
                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-                    border = BorderStroke(1.dp, ApexCyanAccent.copy(alpha = 0.6f)),
+                    border = BorderStroke(1.dp, HackerNeonGreen.copy(alpha = 0.65f)),
                     modifier = Modifier
                         .weight(1f)
                         .height(30.dp)
@@ -702,7 +719,7 @@ fun FloatingOverlayCompactCard(
                     Icon(
                         imageVector = Icons.Default.VisibilityOff,
                         contentDescription = "Hide Overlay",
-                        tint = ApexCyanAccent,
+                        tint = HackerSoftGreen,
                         modifier = Modifier.size(11.dp)
                     )
                     Spacer(modifier = Modifier.width(3.dp))
@@ -710,29 +727,29 @@ fun FloatingOverlayCompactCard(
                         text = "HIDE",
                         fontFamily = FontFamily.Monospace,
                         fontSize = 9.sp,
-                        color = ApexCyanAccent,
+                        color = HackerSoftGreen,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
                     )
                 }
 
-                Button(
+                OutlinedButton(
                     onClick = onStopAndExitApp,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = ApexDangerContainer,
-                        contentColor = ApexDangerRed
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = HackerAlertBg,
+                        contentColor = HackerAlertBright
                     ),
+                    border = BorderStroke(1.dp, ApexDangerRed),
                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
                     modifier = Modifier
                         .weight(1f)
                         .height(30.dp)
-                        .border(1.dp, ApexDangerRed, RoundedCornerShape(20.dp))
                         .testTag("overlay_exit_button")
                 ) {
                     Icon(
                         imageVector = Icons.Default.PowerSettingsNew,
                         contentDescription = "Close Overlay",
-                        tint = ApexDangerRed,
+                        tint = HackerAlertBright,
                         modifier = Modifier.size(11.dp)
                     )
                     Spacer(modifier = Modifier.width(3.dp))
@@ -740,7 +757,7 @@ fun FloatingOverlayCompactCard(
                         text = "CLOSE",
                         fontFamily = FontFamily.Monospace,
                         fontSize = 9.sp,
-                        color = Color.White,
+                        color = HackerAlertBright,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
                     )
@@ -765,7 +782,7 @@ private fun OverlayHudRow(
             text = label,
             fontFamily = FontFamily.Monospace,
             fontSize = 8.sp,
-            color = ApexTextSecondary
+            color = HackerSoftGreen.copy(alpha = 0.8f)
         )
         Text(
             text = value,

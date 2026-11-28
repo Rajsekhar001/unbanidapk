@@ -2,57 +2,61 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// APEX ID UNBAN VIP — Luxury Black, Emerald & Champagne Gold Palette
-val ApexMainBg = Color(0xFF070B09)
-val ApexSecondaryBg = Color(0xFF101713)
-val ApexCardBg = Color(0xFF141D18)
-val ApexElevatedBg = Color(0xFF1B2720)
+// APEX ID UNBAN VIP — Transparent Glass & Crisp Black Text Palette
+val ApexMainBg = Color(0xFF000000)
+val ApexSecondaryBg = Color.Transparent
+val ApexCardBg = Color.Transparent
+val ApexElevatedBg = Color.Transparent
 
-val ApexDeepEmerald = Color(0xFF087A54)
-val ApexPrimaryEmerald = Color(0xFF00C987)
-val ApexEmeraldContainer = Color(0xFF0A3324)
-val ApexOnEmeraldContainer = Color(0xFF8EF4CC)
+val ApexTransparentSurface = Color.Transparent
+val ApexLightFrostedSurface = Color(0xF2FFFFFF)
+val ApexOverlayGlassSurface = Color(0xA6FFFFFF)
 
-val ApexLuxuryGold = Color(0xFFD6B875)
-val ApexChampagneGold = Color(0xFFF0D99A)
-val ApexGoldContainer = Color(0xFF2D2512)
+val ApexDeepEmerald = Color(0xFF006B46)
+val ApexPrimaryEmerald = Color(0xFF00875A)
+val ApexEmeraldContainer = Color.Transparent
+val ApexOnEmeraldContainer = Color(0xFF000000)
 
-val ApexTextPrimary = Color(0xFFF5F2E9)
-val ApexTextSecondary = Color(0xFF9DAFA5)
-val ApexTextMuted = Color(0xFF64796E)
+val ApexLuxuryGold = Color(0xFF1A1A1A)
+val ApexChampagneGold = Color(0xFF000000)
+val ApexGoldContainer = Color.Transparent
 
-val ApexBorder = Color(0xFF263B31)
-val ApexBorderGlow = Color(0xFF00C987)
-val ApexGoldBorder = Color(0xFF8C743F)
+val ApexTextPrimary = Color(0xFF000000)
+val ApexTextSecondary = Color(0xFF141414)
+val ApexTextMuted = Color(0xFF262626)
 
-val ApexDangerRed = Color(0xFFE45B68)
-val ApexDangerContainer = Color(0xFF3A1318)
-val ApexCyanAccent = Color(0xFF50C9DB)
-val ApexCyanContainer = Color(0xFF0E2F36)
+val ApexBorder = Color(0x73000000)
+val ApexBorderGlow = Color(0xAA000000)
+val ApexGoldBorder = Color(0x99000000)
+
+val ApexDangerRed = Color(0xFFB71C1C)
+val ApexDangerContainer = Color(0x18B71C1C)
+val ApexCyanAccent = Color(0xFF000000)
+val ApexCyanContainer = Color.Transparent
 
 // Backward-compatible semantic aliases used across existing modules
-val ApexObsidianBg = ApexMainBg
-val ApexConsoleSurface = ApexSecondaryBg
-val ApexCardSurface = ApexCardBg
-val ApexElevatedSurface = ApexElevatedBg
+val ApexObsidianBg = Color.Transparent
+val ApexConsoleSurface = Color.Transparent
+val ApexCardSurface = Color.Transparent
+val ApexElevatedSurface = Color.Transparent
 
 val ApexNeonGreen = ApexPrimaryEmerald
 val ApexNeonGreenDim = ApexDeepEmerald
-val ApexMatrixContainer = ApexEmeraldContainer
-val ApexOnMatrixContainer = ApexOnEmeraldContainer
+val ApexMatrixContainer = Color.Transparent
+val ApexOnMatrixContainer = Color(0xFF000000)
 
-val ApexCyberCyan = ApexCyanAccent
-val ApexCyberCyanContainer = ApexCyanContainer
+val ApexCyberCyan = Color(0xFF000000)
+val ApexCyberCyanContainer = Color.Transparent
 
-val ApexAmberWarning = ApexLuxuryGold
-val ApexAmberContainer = ApexGoldContainer
+val ApexAmberWarning = Color(0xFF000000)
+val ApexAmberContainer = Color.Transparent
 
 val ApexCrimsonError = ApexDangerRed
 val ApexCrimsonContainer = ApexDangerContainer
 
 val ApexBorderDim = ApexBorder
-val ApexSurfaceCard = ApexCardBg
-val ApexElevatedCard = ApexElevatedBg
-val ApexNeonGreenContainer = ApexEmeraldContainer
+val ApexSurfaceCard = Color.Transparent
+val ApexElevatedCard = Color.Transparent
+val ApexNeonGreenContainer = Color.Transparent
 val ApexCoralError = ApexDangerRed
 val ApexBorderSubtle = ApexBorder

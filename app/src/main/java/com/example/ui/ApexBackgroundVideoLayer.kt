@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -30,8 +31,6 @@ import androidx.media3.ui.compose.ContentFrame
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import com.example.R
 import com.example.cloud.AdminConfig
-import com.example.ui.theme.ApexMainBg
-import com.example.ui.theme.ApexSecondaryBg
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -53,7 +52,11 @@ fun ApexBackgroundVideoLayer(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(ApexMainBg, ApexSecondaryBg, ApexMainBg)
+                        colors = listOf(
+                            Color(0xFFF3F6F4),
+                            Color(0xFFE6ECE8),
+                            Color(0xFFF3F6F4)
+                        )
                     )
                 )
         )
@@ -81,6 +84,10 @@ fun ApexBackgroundVideoLayer(
 
     val exoPlayer = remember(context) {
         ExoPlayer.Builder(context).build().apply {
+            trackSelectionParameters = trackSelectionParameters
+                .buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
+                .build()
             repeatMode = Player.REPEAT_MODE_ALL
             volume = 0f
             playWhenReady = true
@@ -145,21 +152,21 @@ fun ApexBackgroundVideoLayer(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(ApexMainBg)
+                        .background(Color(0xFFEFF3F1))
                 )
             }
         )
 
-        // Dark cyberpunk readability scrim so text & emerald/gold cards stay sharp over the video
+        // Light translucent veil so the looping video stays visible behind transparent boxes while keeping black text legible
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            ApexMainBg.copy(alpha = 0.56f),
-                            Color(0xFF050B14).copy(alpha = 0.44f),
-                            ApexMainBg.copy(alpha = 0.72f)
+                            Color.White.copy(alpha = 0.44f),
+                            Color.White.copy(alpha = 0.36f),
+                            Color.White.copy(alpha = 0.48f)
                         )
                     )
                 )

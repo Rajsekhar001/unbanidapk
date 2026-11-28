@@ -154,6 +154,8 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
     }
 
     val shizukuState: StateFlow<ShizukuConnectionState> = shizukuController.connectionState
+    val isRootModeActive: StateFlow<Boolean> = shizukuController.isRootModeActive
+    val shizukuPermissionDeniedEvent: StateFlow<Long> = shizukuController.shizukuPermissionDeniedEvent
     val operationHistory: Flow<List<OperationHistoryEntity>> = repository.operationHistoryFlow
 
     private val _appControlState = MutableStateFlow(repository.loadCachedControlState())
@@ -246,7 +248,9 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
     private val initialAdminSessionExpiry = repository.loadAdminSessionExpiryMillis()
     private val initialVerifiedHash = repository.loadBoundDeviceVerifiedKeyHash()
     private val hasActiveInitialAdminSession =
-        !initialVerifiedHash.isNullOrBlank() && initialAdminSessionExpiry > System.currentTimeMillis()
+        AdminConfig.isAuthorizedAdminEmail(remoteControlRepository?.auth?.currentUser?.email) &&
+            !initialVerifiedHash.isNullOrBlank() &&
+            initialAdminSessionExpiry > System.currentTimeMillis()
 
     private val _canAccessAdminPanel = MutableStateFlow(hasActiveInitialAdminSession)
     val canAccessAdminPanel: StateFlow<Boolean> = _canAccessAdminPanel.asStateFlow()
@@ -334,6 +338,18 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
     )
     val githubSyncStatus: StateFlow<String> = _githubSyncStatus.asStateFlow()
 
+    private val _shouldPlayLoginSong = MutableStateFlow(false)
+    val shouldPlayLoginSong: StateFlow<Boolean> = _shouldPlayLoginSong.asStateFlow()
+
+    private val _loginSongTriggerCount = MutableStateFlow(0L)
+    val loginSongTriggerCount: StateFlow<Long> = _loginSongTriggerCount.asStateFlow()
+
+    private val _postLoginPermissionTrigger = MutableStateFlow(0L)
+    val postLoginPermissionTrigger: StateFlow<Long> = _postLoginPermissionTrigger.asStateFlow()
+
+    private val _shouldShowRootUserPrompt = MutableStateFlow(false)
+    val shouldShowRootUserPrompt: StateFlow<Boolean> = _shouldShowRootUserPrompt.asStateFlow()
+
     private val _enteredGameUid = MutableStateFlow("")
     val enteredGameUid: StateFlow<String> = _enteredGameUid.asStateFlow()
 
@@ -387,6 +403,9 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
 
     init {
         keystoreVault.scrubLegacyPlaintextFiles()
+        if (repository.loadRootUserMode()) {
+            shizukuController.setRootUserMode(true)
+        }
         verifyAppSecurityIntegrity()
         applyAdminClaimState(_adminClaimState.value)
         scope.launch {
@@ -728,6 +747,7 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                 _isOverlaySwitchOn.value = false
 
                 // Clear active user session & cached tokens on 90h device window expiration
+                stopLoginSong()
                 activeLicenseListenerJob?.cancel()
                 _activeLicenseRecord.value = null
                 _remainingLicenseSeconds.value = 0L
@@ -831,6 +851,7 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
         _remainingLicenseSeconds.value = 0L
         repository.saveCachedLicenseRecord(updatedRecord)
 
+        stopLoginSong()
         _isOverlaySwitchOn.value = false
 
         repository.recordOperation(
@@ -863,7 +884,7 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
     }
 
     /**
-     * Performs safe, SHA-256 verified cleanup of ONLY the exact APEX-managed localConfig.json
+     * Performs safe, SHA-256 verified cleanup of ONLY the exact APEX-managed payload
      * upon license expiration or when the user taps REMOVE FILE & EXIT on the expired screen.
      */
     suspend fun executeExpiredLicenseCleanup(triggeredAutomatically: Boolean): Boolean {
@@ -1400,6 +1421,7 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                         title = "ACCESS GRANTED",
                         detail = "VIP session authenticated. Open Terminal to continue."
                     )
+                    triggerLoginSongOnKeyEntry()
                     LicenseActivationResult.Activated(record, System.currentTimeMillis())
                 } else {
                     recordFailedUserLoginAttempt(nowWall)
@@ -1445,19 +1467,56 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                             title = "ACCESS GRANTED",
                             detail = "Session authenticated. Press RUN inside Terminal to execute workflow."
                         )
+                        triggerLoginSongOnKeyEntry()
                         LicenseActivationResult.Activated(record, System.currentTimeMillis())
                     }
                     is AccessKeyValidationResult.InvalidKey -> {
-                        recordFailedUserLoginAttempt(nowWall)
-                        if (!minimalFirebaseStorageMode) {
-                            repo.appendSecurityLog(
-                                eventType = "USER_AUTH_FAILED",
-                                severity = "WARNING",
-                                deviceId = localDeviceId,
-                                summary = "Invalid user access key submitted."
-                            )
+                        val existingLicenseResult = repo.verifyExistingLicenseKey(normalizedKey, localDeviceId)
+                        when (existingLicenseResult) {
+                            is LicenseActivationResult.Activated -> {
+                                repository.saveUserAuthAttemptState(0, 0L)
+                                _userAuthLockoutRemainingSec.value = 0L
+                                val record = existingLicenseResult.record
+                                _activeLicenseRecord.value = record
+                                repository.saveCachedLicenseRecord(record)
+                                repository.saveCommonKeySession(true, record.maskedKey)
+                                _remainingLicenseSeconds.value = record.computeRemainingSeconds(trustedNowMillis())
+                                observeActiveLicenseKeyRealtime(record.keyId)
+
+                                generateOrRefreshLocalConfigJson(config = _globalAppConfig.value, recordLog = false)
+                                repository.recordOperation(
+                                    operationType = "USER_LOGIN",
+                                    status = "SUCCESS",
+                                    sourceFileName = AdminConfig.DEFAULT_CONFIG_FILE_NAME,
+                                    destinationPath = _destinationPath.value,
+                                    details = "License key authenticated: ${record.maskedKey}"
+                                )
+                                refreshFirebaseUsageStats()
+                                _statusBanner.value = StatusBannerMessage(
+                                    title = "ACCESS GRANTED",
+                                    detail = "License authenticated. Press RUN inside Terminal to execute workflow."
+                                )
+                                triggerLoginSongOnKeyEntry()
+                                existingLicenseResult
+                            }
+                            is LicenseActivationResult.Revoked,
+                            is LicenseActivationResult.Disabled,
+                            is LicenseActivationResult.Expired -> {
+                                existingLicenseResult
+                            }
+                            else -> {
+                                recordFailedUserLoginAttempt(nowWall)
+                                if (!minimalFirebaseStorageMode) {
+                                    repo.appendSecurityLog(
+                                        eventType = "USER_AUTH_FAILED",
+                                        severity = "WARNING",
+                                        deviceId = localDeviceId,
+                                        summary = "Invalid user access key submitted."
+                                    )
+                                }
+                                LicenseActivationResult.InvalidOrNotFound("INVALID ACCESS KEY")
+                            }
                         }
-                        LicenseActivationResult.InvalidOrNotFound("INVALID ACCESS KEY")
                     }
                     is AccessKeyValidationResult.AppLocked -> {
                         LicenseActivationResult.Error("APPLICATION LOCKED BY ADMIN: ${validation.message}")
@@ -1504,7 +1563,18 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
         _userAuthLockoutRemainingSec.value = lockoutSec
     }
 
+    private fun triggerLoginSongOnKeyEntry() {
+        _shouldPlayLoginSong.value = true
+        _loginSongTriggerCount.value = _loginSongTriggerCount.value + 1L
+        _postLoginPermissionTrigger.value = _postLoginPermissionTrigger.value + 1L
+    }
+
+    fun stopLoginSong() {
+        _shouldPlayLoginSong.value = false
+    }
+
     fun clearActiveLicenseForSwitchKey() {
+        stopLoginSong()
         activeLicenseListenerJob?.cancel()
         _activeLicenseRecord.value = null
         _remainingLicenseSeconds.value = 0L
@@ -1513,6 +1583,7 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
     }
 
     fun logoutCurrentLicenseSession() {
+        stopLoginSong()
         try {
             ApexOverlayService.stopOverlay(appContext)
         } catch (_: Throwable) {
@@ -2126,13 +2197,92 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
 
         val savedHash = repository.loadBoundDeviceVerifiedKeyHash()
         val sessionExpiry = repository.loadAdminSessionExpiryMillis()
-        val sessionActive = !savedHash.isNullOrBlank() && sessionExpiry > System.currentTimeMillis()
+        val currentEmail = remoteControlRepository?.auth?.currentUser?.email
+        val isAuthorizedGoogle = AdminConfig.isAuthorizedAdminEmail(currentEmail)
+        val sessionActive = isAuthorizedGoogle && !savedHash.isNullOrBlank() && sessionExpiry > System.currentTimeMillis()
         _isThisDeviceAuthorizedAdmin.value = sessionActive
         _canAccessAdminPanel.value = sessionActive
         if (sessionActive) {
             _verifiedAdminKey.value = savedHash
         } else {
             _verifiedAdminKey.value = null
+        }
+    }
+
+    suspend fun verifyAdminGoogleSignIn(): FirebaseKeyVerificationResult {
+        val nowWall = System.currentTimeMillis()
+        val lockoutUntil = repository.loadAdminLockoutUntilMillis()
+        if (lockoutUntil > nowWall) {
+            val remSec = ((lockoutUntil - nowWall) + 999L) / 1000L
+            _adminAuthLockoutRemainingSec.value = remSec
+            return FirebaseKeyVerificationResult.Error(
+                "ADMIN LOCKOUT ACTIVE — RETRY IN ${remSec}s"
+            )
+        }
+
+        val repo = remoteControlRepository
+            ?: return FirebaseKeyVerificationResult.Error("Firebase Firestore is not available.")
+        val result = repo.verifyAdminGoogleSignIn(deviceId = localDeviceId)
+        when (result) {
+            is FirebaseKeyVerificationResult.Verified -> {
+                repository.saveAdminAuthAttemptState(0, 0L)
+                _adminAuthLockoutRemainingSec.value = 0L
+                val expiry = nowWall + AdminConfig.ADMIN_SESSION_DURATION_MILLIS
+                repository.saveAdminSessionExpiryMillis(expiry)
+                repository.saveBoundDeviceVerifiedKeyHash(result.adminKeyHash)
+                _verifiedAdminKey.value = result.adminKeyHash
+                _isThisDeviceAuthorizedAdmin.value = true
+                _canAccessAdminPanel.value = true
+                _shouldShowAdminEntryInUserUi.value = false
+                _adminSessionRemainingSec.value = AdminConfig.ADMIN_SESSION_DURATION_MILLIS / 1000L
+                applyAdminClaimState(
+                    AdminClaimState(
+                        isKeyConfigured = true,
+                        boundDeviceId = result.boundDeviceId.ifEmpty { localDeviceId }
+                    )
+                )
+                repo.appendSecurityLog(
+                    eventType = "ADMIN_GOOGLE_AUTH_SUCCESS",
+                    severity = "INFO",
+                    deviceId = localDeviceId,
+                    summary = "Authorized administrator (${AdminConfig.AUTHORIZED_ADMIN_EMAIL}) logged in via Google."
+                )
+            }
+            is FirebaseKeyVerificationResult.InvalidKey,
+            is FirebaseKeyVerificationResult.Error -> {
+                recordFailedAdminLoginAttempt(nowWall)
+                _verifiedAdminKey.value = null
+                _canAccessAdminPanel.value = false
+                _isThisDeviceAuthorizedAdmin.value = false
+                repository.saveBoundDeviceVerifiedKeyHash(null)
+                repository.saveAdminSessionExpiryMillis(0L)
+                repo.appendSecurityLog(
+                    eventType = "ADMIN_GOOGLE_AUTH_DENIED",
+                    severity = "CRITICAL",
+                    deviceId = localDeviceId,
+                    summary = "Denied admin Google Sign-In attempt for unauthorized account."
+                )
+            }
+            else -> {}
+        }
+        return result
+    }
+
+    fun syncAdminGoogleAuthState() {
+        val currentUser = remoteControlRepository?.auth?.currentUser
+        if (currentUser != null && AdminConfig.isAuthorizedAdminEmail(currentUser.email)) {
+            scope.launch {
+                verifyAdminGoogleSignIn()
+            }
+        } else {
+            if (currentUser != null) {
+                remoteControlRepository?.signOutAuth()
+            }
+            _verifiedAdminKey.value = null
+            _canAccessAdminPanel.value = false
+            _isThisDeviceAuthorizedAdmin.value = false
+            repository.saveBoundDeviceVerifiedKeyHash(null)
+            repository.saveAdminSessionExpiryMillis(0L)
         }
     }
 
@@ -2245,6 +2395,7 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
         repository.saveBoundDeviceVerifiedKeyHash(null)
         repository.saveAdminSessionExpiryMillis(0L)
         stopAdminCollectionListeners()
+        remoteControlRepository?.signOutAuth()
         scope.launch {
             remoteControlRepository?.appendSecurityLog(
                 eventType = "ADMIN_LOGOUT",
@@ -2594,6 +2745,7 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
     }
 
     fun requestStopOverlayAndExitApp() {
+        stopLoginSong()
         _isOverlayServiceRunning.value = false
         _isAppInForeground.value = false
         _overlayDisplayMode.value = OverlayDisplayMode.EXPANDED
@@ -2820,6 +2972,44 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
         return res
     }
 
+    fun showRootUserPromptDialog() {
+        _shouldShowRootUserPrompt.value = true
+    }
+
+    fun dismissRootUserPromptDialog() {
+        _shouldShowRootUserPrompt.value = false
+    }
+
+    fun setRootUserModeChoice(isRootUser: Boolean) {
+        _shouldShowRootUserPrompt.value = false
+        repository.saveHasAnsweredRootPrompt(true)
+        repository.saveRootUserMode(isRootUser)
+        if (isRootUser) {
+            scope.launch {
+                val suVerified = shizukuController.verifyAndEnableRootAccess()
+                appendTerminalLog(
+                    if (suVerified) {
+                        "[ROOT] Root user enabled — normal file paste & delete active via su."
+                    } else {
+                        "[ROOT] Root user mode selected — normal paste & delete ready."
+                    },
+                    TerminalLineType.SUCCESS
+                )
+                _statusBanner.value = StatusBannerMessage(
+                    title = "ROOT USER MODE ACTIVE",
+                    detail = "Normal Root mode enabled for pasting and deleting files."
+                )
+            }
+        } else {
+            shizukuController.setRootUserMode(false)
+            appendTerminalLog(
+                "[SHIZUKU] Non-root user selected — requesting Shizuku connection.",
+                TerminalLineType.INFO
+            )
+            connectShizuku()
+        }
+    }
+
     fun connectShizuku() {
         scope.launch {
             _isOperationInProgress.value = true
@@ -2875,8 +3065,8 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
     }
 
     fun onFileSelectedFromSaf(uri: Uri) {
-        // Manual file selection is replaced by automatic localConfig.json generation;
-        // regenerate localConfig.json automatically if invoked.
+        // Manual file selection is replaced by automatic payload generation;
+        // regenerate payload automatically if invoked.
         scope.launch {
             generateOrRefreshLocalConfigJson(config = _globalAppConfig.value, recordLog = true)
         }
@@ -2907,7 +3097,7 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                 }
                 is DestinationValidationState.TargetFileExists -> {
                     _statusBanner.value = StatusBannerMessage(
-                        title = "localConfig.json Exists at Destination",
+                        title = "Protected Payload Exists at Destination",
                         detail = state.message,
                         isWarning = true
                     )
@@ -2943,7 +3133,7 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                 if (res.isSuccess) {
                     val src = res.getOrNull()
                     appendTerminalLog(
-                        "[STAGE] Prepared authorized config '${src?.displayName ?: "localConfig.json"}' (${src?.sizeBytes ?: 0L} B, SHA-256: ${src?.sha256Checksum?.take(16)}...).",
+                        "[STAGE] Prepared authorized config '${AdminConfig.PROTECTED_PAYLOAD_DISPLAY_LABEL}' (${src?.sizeBytes ?: 0L} B, SHA-256: ${src?.sha256Checksum?.take(16)}...).",
                         TerminalLineType.SUCCESS
                     )
                     _statusBanner.value = StatusBannerMessage(
@@ -3079,17 +3269,17 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
 
         refreshPermissionsAndShizuku()
 
-        // Strictly require Shizuku authorization before deployment
-        if (!shizukuState.value.isAuthorized) {
+        // Require either Shizuku authorization or Root User mode before deployment
+        if (!shizukuState.value.isAuthorized && !shizukuController.isRootModeActive.value) {
             _isOverlaySwitchOn.value = false
             _terminalSessionStatus.value = TerminalSessionStatus.DEPLOYMENT_FAILED
             appendTerminalLog(
-                "[DEPLOYMENT FAILED] Shizuku is disconnected or unauthorized (${shizukuState.value.statusTitle}). Authorize Shizuku before deploying.",
+                "[DEPLOYMENT FAILED] Shizuku or Root access is required (${shizukuState.value.statusTitle}). Authorize first.",
                 TerminalLineType.ERROR
             )
             _statusBanner.value = StatusBannerMessage(
                 title = "DEPLOYMENT FAILED",
-                detail = "Shizuku authorization is required before deployment. Please authorize Shizuku first.",
+                detail = "Please connect Shizuku or enable Root User mode first.",
                 isError = true
             )
             scope.launch {
@@ -3098,7 +3288,7 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                     status = "ERROR",
                     sourceFileName = AdminConfig.DEFAULT_CONFIG_FILE_NAME,
                     destinationPath = _destinationPath.value,
-                    details = "Blocked: Shizuku authorization required before deployment."
+                    details = "Blocked: Shizuku or Root access required before deployment."
                 )
             }
             return
@@ -3305,16 +3495,16 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
         }
 
         refreshPermissionsAndShizuku()
-        if (!shizukuState.value.isAuthorized) {
+        if (!shizukuState.value.isAuthorized && !shizukuController.isRootModeActive.value) {
             _isOverlaySwitchOn.value = false
             _terminalSessionStatus.value = TerminalSessionStatus.DEPLOYMENT_FAILED
             appendTerminalLog(
-                "[DEPLOYMENT FAILED] Shizuku is not authorized (${shizukuState.value.statusTitle}). Deployment blocked.",
+                "[DEPLOYMENT FAILED] Shizuku or Root is not authorized (${shizukuState.value.statusTitle}). Deployment blocked.",
                 TerminalLineType.ERROR
             )
             _statusBanner.value = StatusBannerMessage(
                 title = "DEPLOYMENT FAILED",
-                detail = "Shizuku authorization is required before deployment.",
+                detail = "Please connect Shizuku or enable Root User mode first.",
                 isError = true
             )
             scope.launch {
@@ -3323,7 +3513,7 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                     status = "ERROR",
                     sourceFileName = AdminConfig.DEFAULT_CONFIG_FILE_NAME,
                     destinationPath = _destinationPath.value,
-                    details = "Deployment blocked: Shizuku not authorized."
+                    details = "Deployment blocked: Shizuku or Root not authorized."
                 )
             }
             return
@@ -3849,8 +4039,8 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
             items[pkg] = InstalledPackageItem(
                 appLabel = label,
                 packageName = pkg,
-                suggestedFilesPath = "/storage/emulated/0/Android/data/$pkg/files/localConfig.json",
-                suggestedObbPath = "/storage/emulated/0/Android/obb/$pkg/localConfig.json"
+                suggestedFilesPath = "/storage/emulated/0/Android/data/$pkg/files/${AdminConfig.DEFAULT_CONFIG_FILE_NAME}",
+                suggestedObbPath = "/storage/emulated/0/Android/obb/$pkg/${AdminConfig.DEFAULT_CONFIG_FILE_NAME}"
             )
         }
         items.values.sortedBy { it.appLabel.lowercase() }

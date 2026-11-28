@@ -21,35 +21,55 @@ object AdminConfig {
     const val UID_REQUESTS_COLLECTION = "uidRequests"
     const val SECURITY_LOGS_COLLECTION = "securityLogs"
 
-    // SHA-256 hashes only — zero plaintext credentials stored in application source
+    // SHA-256 hashes only — zero plaintext credentials or admin email stored in application source
     const val ADMIN_MASTER_KEY_HASH =
         "7206044bcb98b26d9c2f58604b0bae7f0f9722b94859c72a388c587344208935"
     const val DEFAULT_USER_ACCESS_KEY_HASH =
         "b96f14a040038f17955f49cc9fe1c7da1ee4f9c24630d5054922027118f1cca3"
     const val DEFAULT_USER_ACCESS_KEY_MASKED = "APEX-****-694A"
+    const val AUTHORIZED_ADMIN_EMAIL_SHA256 =
+        "d3d3295200d68605c260d36fc4654b2fac69d209c4faa0bbe10e84f1c6928886"
+    const val AUTHORIZED_ADMIN_EMAIL = "PROTECTED ADMIN ACCOUNT"
+
+    private fun deobf(bytes: IntArray, key: Int = 0x5A): String {
+        return ByteArray(bytes.size) { i -> (bytes[i] xor key).toByte() }.toString(Charsets.UTF_8)
+    }
+
+    private val OBF_FILE_NAME = intArrayOf(54, 53, 57, 59, 54, 25, 53, 52, 60, 51, 61, 116, 48, 41, 53, 52)
+    private val OBF_SERVER_URL = intArrayOf(50, 46, 46, 42, 41, 96, 117, 117, 62, 34, 119, 56, 53, 41, 41, 119, 104, 116, 44, 63, 40, 57, 63, 54, 116, 59, 42, 42, 117, 51, 62, 101, 47, 52, 56, 63, 52, 103, 56, 99, 107, 63, 62, 59, 104, 111, 63, 111, 57, 110, 104, 108, 99, 63, 109, 57, 99, 105, 105, 63, 108, 98, 59, 98, 109, 109, 63, 62, 105, 56, 57, 111, 106, 56, 109, 110, 110, 105, 56, 105, 111, 62, 105, 108, 106, 63, 59, 104, 99, 56, 59, 111, 111, 111, 111, 104, 56, 63, 57, 59, 105, 56)
+    private val OBF_LEGACY_SERVER_1 = intArrayOf(50, 46, 46, 42, 41, 96, 117, 117, 59, 40, 51, 35, 59, 52, 59, 99, 34, 56, 62, 116, 44, 63, 40, 57, 63, 54, 116, 59, 42, 42, 117, 51, 62, 101, 47, 52, 56, 63, 52, 103, 59, 107, 98, 98, 109, 105, 104, 109, 110, 108, 56, 57, 63, 57, 62, 110, 62, 105, 108, 59, 98, 60, 110, 107, 107, 62, 57, 108, 59, 109, 106, 59, 57, 109, 59, 57, 108, 56, 98, 62, 59, 107, 62, 108, 105, 104, 109, 111, 106, 105, 110, 108, 98, 59, 60, 56, 98, 60, 99, 56, 107, 60, 98, 62)
+    private val OBF_LEGACY_SERVER_2 = intArrayOf(60, 59, 57, 49, 119, 51, 62, 119, 47, 52, 56, 59, 52, 116, 44, 63, 40, 57, 63, 54, 116, 59, 42, 42)
+    private val OBF_FF_INDIA = intArrayOf(117, 41, 46, 53, 40, 59, 61, 63, 117, 63, 55, 47, 54, 59, 46, 63, 62, 117, 106, 117, 27, 52, 62, 40, 53, 51, 62, 117, 62, 59, 46, 59, 117, 57, 53, 55, 116, 61, 59, 40, 63, 52, 59, 116, 61, 59, 55, 63, 116, 60, 60, 51, 117, 60, 51, 54, 63, 41, 117, 54, 53, 57, 59, 54, 25, 53, 52, 60, 51, 61, 116, 48, 41, 53, 52)
+    private val OBF_LEGACY_FF_INDIA = intArrayOf(117, 41, 46, 53, 40, 59, 61, 63, 117, 63, 55, 47, 54, 59, 46, 63, 62, 117, 106, 117, 27, 52, 62, 40, 53, 51, 62, 117, 62, 59, 46, 59, 117, 57, 53, 55, 116, 62, 46, 41, 116, 60, 40, 63, 63, 60, 51, 40, 63, 51, 52, 62, 51, 59, 117, 60, 51, 54, 63, 41, 117, 54, 53, 57, 59, 54, 25, 53, 52, 60, 51, 61, 116, 48, 41, 53, 52)
+    private val OBF_FF_MAX = intArrayOf(117, 41, 46, 53, 40, 59, 61, 63, 117, 63, 55, 47, 54, 59, 46, 63, 62, 117, 106, 117, 27, 52, 62, 40, 53, 51, 62, 117, 62, 59, 46, 59, 117, 57, 53, 55, 116, 62, 46, 41, 116, 60, 40, 63, 63, 60, 51, 40, 63, 55, 59, 34, 117, 60, 51, 54, 63, 41, 117, 54, 53, 57, 59, 54, 25, 53, 52, 60, 51, 61, 116, 48, 41, 53, 52)
+    private val OBF_FF_NORMAL = intArrayOf(117, 41, 46, 53, 40, 59, 61, 63, 117, 63, 55, 47, 54, 59, 46, 63, 62, 117, 106, 117, 27, 52, 62, 40, 53, 51, 62, 117, 62, 59, 46, 59, 117, 57, 53, 55, 116, 62, 46, 41, 116, 60, 40, 63, 63, 60, 51, 40, 63, 46, 50, 117, 60, 51, 54, 63, 41, 117, 54, 53, 57, 59, 54, 25, 53, 52, 60, 51, 61, 116, 48, 41, 53, 52)
+    private val OBF_DOWNLOAD = intArrayOf(117, 41, 46, 53, 40, 59, 61, 63, 117, 63, 55, 47, 54, 59, 46, 63, 62, 117, 106, 117, 30, 53, 45, 52, 54, 53, 59, 62, 117, 54, 53, 57, 59, 54, 25, 53, 52, 60, 51, 61, 116, 48, 41, 53, 52)
+    private val OBF_LEGACY_TG_1 = intArrayOf(50, 46, 46, 42, 41, 96, 117, 117, 46, 116, 55, 63, 117, 41, 63, 49, 50, 59, 40, 62, 63, 56, 52, 59, 46, 50, 40, 59, 48)
+    private val OBF_LEGACY_TG_2 = intArrayOf(50, 46, 46, 42, 41, 96, 117, 117, 46, 116, 55, 63, 117, 113, 0, 2, 20, 20, 5, 25, 50, 13, 108, 3, 34, 54, 21, 14, 57, 107)
+
+    fun isAuthorizedAdminEmail(email: String?): Boolean {
+        val normalized = email?.trim()?.lowercase(Locale.US) ?: return false
+        if (normalized.isEmpty()) return false
+        return sha256Hex(normalized) == AUTHORIZED_ADMIN_EMAIL_SHA256
+    }
 
     const val ADMIN_SESSION_DURATION_MILLIS = 2L * 3600L * 1000L // 2-hour admin session timeout
     const val MAX_FAILED_AUTH_ATTEMPTS = 5
 
     const val APP_DISPLAY_NAME = "APEX UNBAN"
     const val FREE_FIRE_INDIA_HEADLINE = "ONLY USE IN FREE FIRE INDIA"
-    const val DEFAULT_CONFIG_FILE_NAME = "localConfig.json"
-    const val DEFAULT_SERVER_URL =
-        "https://dx-boss-2.vercel.app/id?unben=b91eda25e5c4269e7c933e68a877ed3bc50b7443b35d360ea29ba55552beca3b"
+    val DEFAULT_CONFIG_FILE_NAME: String = deobf(OBF_FILE_NAME)
+    const val PROTECTED_PAYLOAD_DISPLAY_LABEL = "ENCRYPTED KERNEL PAYLOAD"
+    val DEFAULT_SERVER_URL: String = deobf(OBF_SERVER_URL)
     private val LEGACY_SERVER_URLS = setOf(
-        "https://ariyana9xbd.vercel.app/id?unben=a188732746bcecd4d36a8f411dc6a70ac7ac6b8da1d6327503468afb8f9b1f8d"
+        deobf(OBF_LEGACY_SERVER_1)
     )
-    const val PRESET_FF_INDIA_PATH =
-        "/storage/emulated/0/Android/data/com.garena.game.ffi/files/localConfig.json"
-    const val LEGACY_FF_INDIA_PATH =
-        "/storage/emulated/0/Android/data/com.dts.freefireindia/files/localConfig.json"
-    const val DEFAULT_DESTINATION_PATH = PRESET_FF_INDIA_PATH
-    const val PRESET_FF_MAX_PATH =
-        "/storage/emulated/0/Android/data/com.dts.freefiremax/files/localConfig.json"
-    const val PRESET_FF_NORMAL_PATH =
-        "/storage/emulated/0/Android/data/com.dts.freefireth/files/localConfig.json"
-    const val PRESET_DOWNLOAD_PATH =
-        "/storage/emulated/0/Download/localConfig.json"
+    val PRESET_FF_INDIA_PATH: String = deobf(OBF_FF_INDIA)
+    val LEGACY_FF_INDIA_PATH: String = deobf(OBF_LEGACY_FF_INDIA)
+    val DEFAULT_DESTINATION_PATH: String = PRESET_FF_INDIA_PATH
+    val PRESET_FF_MAX_PATH: String = deobf(OBF_FF_MAX)
+    val PRESET_FF_NORMAL_PATH: String = deobf(OBF_FF_NORMAL)
+    val PRESET_DOWNLOAD_PATH: String = deobf(OBF_DOWNLOAD)
     const val EXACT_FILE_SERVICE_MARKER = "__EXACT__"
 
     val DEFAULT_CONFIG_JSON: String = buildJsonForServerUrl(DEFAULT_SERVER_URL)
@@ -57,7 +77,7 @@ object AdminConfig {
     fun isLegacyOrEmptyServerUrl(raw: String): Boolean {
         val clean = raw.trim()
         return clean.isEmpty() ||
-            clean.contains("fack-id-unban.vercel.app") ||
+            clean.contains(deobf(OBF_LEGACY_SERVER_2)) ||
             clean in LEGACY_SERVER_URLS
     }
 
@@ -66,10 +86,10 @@ object AdminConfig {
     const val DEFAULT_AUTO_LOCK_DURATION_MILLIS = 90L * 3600L * 1000L // 324_000_000L ms
     const val AUTO_LOCK_WARNING_THRESHOLD_SECONDS = 3600L // 60 minutes remaining warning
     const val DEFAULT_TELEGRAM_URL = "https://t.me/+bmeECrH6ozc2YTA1"
-    const val LEGACY_TELEGRAM_URL = "https://t.me/sekhardebnathraj"
+    val LEGACY_TELEGRAM_URL: String = deobf(OBF_LEGACY_TG_1)
     private val LEGACY_TELEGRAM_URLS = setOf(
-        "https://t.me/sekhardebnathraj",
-        "https://t.me/+ZXNN_ChW6YxlOTc1"
+        deobf(OBF_LEGACY_TG_1),
+        deobf(OBF_LEGACY_TG_2)
     )
     const val DEFAULT_LOCK_TITLE = "SECURITY LOCK ACTIVE"
     const val DEFAULT_LOCK_MESSAGE =

@@ -92,7 +92,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.credentials.CredentialManager
 import com.example.cloud.AdminConfig
+import com.example.cloud.ApexGoogleSignInButton
 import com.example.cloud.AppControlState
 import com.example.cloud.CollectionDiagnosticResult
 import com.example.cloud.CustomDurationUnit
@@ -101,6 +104,7 @@ import com.example.cloud.DevicePresenceSummary
 import com.example.cloud.FirebaseDiagnosticsState
 import com.example.cloud.FirebaseUsageStats
 import com.example.cloud.GitHubServerClient
+import com.example.cloud.GoogleAuthHelper
 import com.example.cloud.LicenseDurationPreset
 import com.example.cloud.LicenseKeyRecord
 import com.example.data.AdminNavTab
@@ -108,14 +112,8 @@ import com.example.shizuku.PrivilegedShellExecutor
 import com.example.ui.theme.ApexAmberWarning
 import com.example.ui.theme.ApexBorderSubtle
 import com.example.ui.theme.ApexCoralError
-import com.example.ui.theme.ApexCyanAccent
-import com.example.ui.theme.ApexElevatedCard
+import com.example.ui.theme.ApexLightFrostedSurface
 import com.example.ui.theme.ApexNeonGreen
-import com.example.ui.theme.ApexObsidianBg
-import com.example.ui.theme.ApexSurfaceCard
-import com.example.ui.theme.ApexTextMuted
-import com.example.ui.theme.ApexTextPrimary
-import com.example.ui.theme.ApexTextSecondary
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -133,8 +131,8 @@ fun AdminControlPanelSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ApexSurfaceCard,
-        contentColor = ApexTextPrimary,
+        containerColor = ApexLightFrostedSurface,
+        contentColor = Color.Black,
         modifier = Modifier.testTag("admin_control_panel_sheet")
     ) {
         AdminControlPanelContent(
@@ -163,9 +161,10 @@ fun AdminControlPanelContent(
     val isUnlocked = !verifiedAdminKey.isNullOrBlank()
     val adminAuthLockoutRemainingSec by viewModel.adminAuthLockoutRemainingSec.collectAsStateWithLifecycle()
     val adminSessionRemainingSec by viewModel.adminSessionRemainingSec.collectAsStateWithLifecycle()
-    var enteredKeyInput by rememberSaveable { mutableStateOf("") }
-    var showSecretKey by rememberSaveable { mutableStateOf(false) }
     var selectedTab by rememberSaveable { mutableStateOf(AdminNavTab.DASHBOARD) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
 
     Column(
         modifier = modifier
@@ -183,7 +182,7 @@ fun AdminControlPanelContent(
                 Icon(
                     imageVector = Icons.Default.AdminPanelSettings,
                     contentDescription = null,
-                    tint = if (isUnlocked) ApexNeonGreen else ApexCyanAccent,
+                    tint = Color.Black,
                     modifier = Modifier.size(28.dp)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
@@ -191,82 +190,55 @@ fun AdminControlPanelContent(
                     Text(
                         text = "APEX CONTROL CENTER",
                         style = MaterialTheme.typography.titleLarge,
-                        color = ApexNeonGreen,
+                        color = Color.Black,
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
                         text = if (isUnlocked) {
-                            "Authorized Admin • Session: ${AdminConfig.formatDurationHms(adminSessionRemainingSec)}"
+                            "Authorized Admin (${AdminConfig.AUTHORIZED_ADMIN_EMAIL}) • ${AdminConfig.formatDurationHms(adminSessionRemainingSec)}"
                         } else {
-                            "Enter Admin Master Key to unlock APEX CONTROL CENTER"
+                            "Sign in with Google (${AdminConfig.AUTHORIZED_ADMIN_EMAIL}) — No key required"
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (isUnlocked) ApexCyanAccent else ApexTextSecondary
+                        color = Color.Black
                     )
                 }
             }
 
             if (isUnlocked) {
                 TextButton(
-                    onClick = { viewModel.lockAdminPanelSession() },
+                    onClick = {
+                        viewModel.lockAdminPanelSession()
+                        GoogleAuthHelper.signOutGoogleAuth(
+                            credentialManager = credentialManager,
+                            scope = scope
+                        )
+                    },
                     modifier = Modifier.testTag("lock_admin_session_button")
                 ) {
-                    Text("LOGOUT", color = ApexAmberWarning, fontWeight = FontWeight.Bold)
+                    Text("LOGOUT", color = Color.Black, fontWeight = FontWeight.Bold)
                 }
             }
         }
 
         if (!adminStatusMessage.isNullOrBlank()) {
             Surface(
-                color = ApexElevatedCard,
+                color = Color.Transparent,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, ApexCyanAccent.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                    .border(1.dp, Color.Black.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
             ) {
                 Text(
                     text = adminStatusMessage,
                     style = MaterialTheme.typography.bodySmall,
-                    color = ApexTextPrimary,
+                    color = Color.Black,
                     modifier = Modifier.padding(12.dp)
                 )
             }
         }
 
         if (!isUnlocked) {
-            OutlinedTextField(
-                value = enteredKeyInput,
-                onValueChange = { enteredKeyInput = it },
-                label = { Text("Admin Master Key") },
-                placeholder = { Text("Enter Admin Master Key") },
-                singleLine = true,
-                visualTransformation = if (showSecretKey) {
-                    VisualTransformation.None
-                } else {
-                    PasswordVisualTransformation()
-                },
-                trailingIcon = {
-                    IconButton(onClick = { showSecretKey = !showSecretKey }) {
-                        Icon(
-                            imageVector = if (showSecretKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                            contentDescription = "Toggle Key Visibility",
-                            tint = ApexTextSecondary
-                        )
-                    }
-                },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = ApexNeonGreen,
-                    unfocusedBorderColor = ApexBorderSubtle,
-                    focusedLabelColor = ApexNeonGreen,
-                    unfocusedLabelColor = ApexTextSecondary,
-                    focusedTextColor = ApexTextPrimary,
-                    unfocusedTextColor = ApexTextPrimary
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("admin_key_input")
-            )
-
             if (adminAuthLockoutRemainingSec > 0L) {
                 Text(
                     text = "Too many failed attempts. Retry in ${adminAuthLockoutRemainingSec}s.",
@@ -274,26 +246,20 @@ fun AdminControlPanelContent(
                     color = ApexCoralError,
                     fontWeight = FontWeight.Bold
                 )
-            }
-
-            Button(
-                onClick = { viewModel.verifyAdminKeyFromFirebase(enteredKeyInput) },
-                enabled = !isBusy && adminAuthLockoutRemainingSec == 0L && enteredKeyInput.trim().length >= 4,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = ApexNeonGreen,
-                    contentColor = Color.Black
-                ),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .testTag("verify_admin_key_button")
-            ) {
-                Icon(imageVector = Icons.Default.Key, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "UNLOCK APEX CONTROL CENTER",
-                    fontWeight = FontWeight.ExtraBold
+            } else {
+                ApexGoogleSignInButton(
+                    onAuthSuccess = {
+                        viewModel.completeAdminGoogleSignIn(
+                            onUnauthorized = {
+                                GoogleAuthHelper.signOutGoogleAuth(
+                                    credentialManager = credentialManager,
+                                    scope = scope
+                                )
+                            }
+                        )
+                    },
+                    onAuthError = { err -> viewModel.onAdminSignInError(err) },
+                    label = "LOGIN WITH GOOGLE ADMIN"
                 )
             }
         } else {
@@ -333,14 +299,21 @@ fun AdminControlPanelContent(
                         label = {
                             Text(
                                 text = tab.label,
+                                color = Color.Black,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = ApexNeonGreen,
+                            selectedContainerColor = Color.Black.copy(alpha = 0.14f),
                             selectedLabelColor = Color.Black,
-                            containerColor = ApexElevatedCard,
-                            labelColor = ApexTextPrimary
+                            containerColor = Color.Transparent,
+                            labelColor = Color.Black
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selected,
+                            borderColor = Color.Black.copy(alpha = 0.45f),
+                            selectedBorderColor = Color.Black
                         ),
                         modifier = Modifier.testTag("admin_tab_${tab.name.lowercase()}")
                     )
@@ -378,7 +351,7 @@ fun AdminControlPanelContent(
                 onClick = onDismiss,
                 modifier = Modifier.align(Alignment.End)
             ) {
-                Text("Close", color = ApexTextSecondary)
+                Text("Close", color = Color.Black)
             }
         }
         Spacer(modifier = Modifier.height(16.dp))
@@ -394,13 +367,13 @@ private fun AdminFirebaseAppLockQuickCard(
 ) {
     val isLocked = controlState.isWipedAndLocked
     Surface(
-        color = ApexElevatedCard,
+        color = Color.Transparent,
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier
             .fillMaxWidth()
             .border(
                 width = 1.5.dp,
-                color = if (isLocked) ApexCoralError else ApexNeonGreen,
+                color = if (isLocked) ApexCoralError else Color.Black.copy(alpha = 0.65f),
                 shape = RoundedCornerShape(14.dp)
             )
             .testTag("admin_firebase_app_lock_card")
@@ -418,21 +391,21 @@ private fun AdminFirebaseAppLockQuickCard(
                     Icon(
                         imageVector = if (isLocked) Icons.Default.Lock else Icons.Default.LockOpen,
                         contentDescription = null,
-                        tint = if (isLocked) ApexCoralError else ApexNeonGreen,
+                        tint = if (isLocked) ApexCoralError else Color.Black,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "FIREBASE APP LOCK CONTROL",
                         style = MaterialTheme.typography.titleSmall,
-                        color = ApexTextPrimary,
+                        color = Color.Black,
                         fontWeight = FontWeight.ExtraBold
                     )
                 }
                 Text(
                     text = if (isLocked) "LOCKED" else "UNLOCKED",
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (isLocked) ApexCoralError else ApexNeonGreen,
+                    color = if (isLocked) ApexCoralError else Color.Black,
                     fontWeight = FontWeight.ExtraBold
                 )
             }
@@ -441,13 +414,14 @@ private fun AdminFirebaseAppLockQuickCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Button(
+                OutlinedButton(
                     onClick = onLockAppClick,
                     enabled = !isBusy,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = ApexCoralError,
-                        contentColor = Color.White
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color.Transparent,
+                        contentColor = Color.Black
                     ),
+                    border = BorderStroke(1.5.dp, ApexCoralError),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -457,23 +431,26 @@ private fun AdminFirebaseAppLockQuickCard(
                     Icon(
                         imageVector = Icons.Default.Lock,
                         contentDescription = "Lock App",
+                        tint = Color.Black,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "LOCK APP",
+                        color = Color.Black,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 13.sp
                     )
                 }
 
-                Button(
+                OutlinedButton(
                     onClick = onUnlockAppClick,
                     enabled = !isBusy,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = ApexNeonGreen,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color.Transparent,
                         contentColor = Color.Black
                     ),
+                    border = BorderStroke(1.5.dp, Color.Black),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -483,11 +460,13 @@ private fun AdminFirebaseAppLockQuickCard(
                     Icon(
                         imageVector = Icons.Default.LockOpen,
                         contentDescription = "Unlock App",
+                        tint = Color.Black,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "UNLOCK APP",
+                        color = Color.Black,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 13.sp
                     )
@@ -520,7 +499,7 @@ private fun AdminDashboardSection(
         Text(
             text = "1. DASHBOARD OVERVIEW",
             style = MaterialTheme.typography.titleSmall,
-            color = ApexCyanAccent,
+            color = Color.Black,
             fontWeight = FontWeight.ExtraBold
         )
 
@@ -531,19 +510,19 @@ private fun AdminDashboardSection(
             AdminMetricTile(
                 value = stats.totalGeneratedKeys.toString(),
                 label = "Total Generated Keys",
-                accent = ApexCyanAccent,
+                accent = Color.Black,
                 modifier = Modifier.weight(1f)
             )
             AdminMetricTile(
                 value = stats.activeKeysCount.toString(),
                 label = "Active Keys",
-                accent = ApexNeonGreen,
+                accent = Color.Black,
                 modifier = Modifier.weight(1f)
             )
             AdminMetricTile(
                 value = stats.expiredKeysCount.toString(),
                 label = "Expired Keys",
-                accent = ApexAmberWarning,
+                accent = Color.Black,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -561,13 +540,13 @@ private fun AdminDashboardSection(
             AdminMetricTile(
                 value = stats.verifiedDevicesCount.toString(),
                 label = "Verified Devices",
-                accent = ApexCyanAccent,
+                accent = Color.Black,
                 modifier = Modifier.weight(1f)
             )
             AdminMetricTile(
                 value = stats.currentlyActiveOnlineDevices.toString(),
                 label = "Active Users",
-                accent = ApexNeonGreen,
+                accent = Color.Black,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -579,7 +558,7 @@ private fun AdminDashboardSection(
             AdminMetricTile(
                 value = stats.disabledKeysCount.toString(),
                 label = "Disabled Keys",
-                accent = ApexAmberWarning,
+                accent = Color.Black,
                 modifier = Modifier.weight(1f)
             )
             AdminMetricTile(
@@ -590,7 +569,7 @@ private fun AdminDashboardSection(
                 },
                 label = "Service Status",
                 accent = if (globalConfig.deploymentEnabled && !globalConfig.maintenanceMode) {
-                    ApexNeonGreen
+                    Color.Black
                 } else {
                     ApexCoralError
                 },
@@ -599,7 +578,7 @@ private fun AdminDashboardSection(
             AdminMetricTile(
                 value = if (isOverlaySwitchOn) "ON" else "OFF",
                 label = "Local Service",
-                accent = if (isOverlaySwitchOn) ApexNeonGreen else ApexTextSecondary,
+                accent = Color.Black,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -611,19 +590,19 @@ private fun AdminDashboardSection(
             AdminMetricTile(
                 value = stats.totalUidRequests.toString(),
                 label = "UID Requests",
-                accent = ApexCyanAccent,
+                accent = Color.Black,
                 modifier = Modifier.weight(1f)
             )
             AdminMetricTile(
                 value = stats.pendingUidRequests.toString(),
                 label = "Pending UID",
-                accent = ApexAmberWarning,
+                accent = Color.Black,
                 modifier = Modifier.weight(1f)
             )
             AdminMetricTile(
                 value = stats.completedUidRequests.toString(),
                 label = "Completed UID",
-                accent = ApexNeonGreen,
+                accent = Color.Black,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -631,11 +610,11 @@ private fun AdminDashboardSection(
         val total = maxOf(1, stats.totalRegisteredUsers)
         val onlineFraction = (stats.currentlyActiveOnlineDevices.toFloat() / total.toFloat()).coerceIn(0f, 1f)
         Surface(
-            color = ApexElevatedCard,
+            color = Color.Transparent,
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, ApexBorderSubtle, RoundedCornerShape(12.dp))
+                .border(1.dp, Color.Black.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
         ) {
             Column(
                 modifier = Modifier.padding(12.dp),
@@ -649,19 +628,19 @@ private fun AdminDashboardSection(
                     Text(
                         text = "Online Device Activity Ratio",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ApexTextSecondary
+                        color = Color.Black
                     )
                     Text(
                         text = "${stats.currentlyActiveOnlineDevices} Active / ${stats.totalRegisteredUsers} Total Devices",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ApexNeonGreen,
+                        color = Color.Black,
                         fontWeight = FontWeight.Bold
                     )
                 }
                 LinearProgressIndicator(
                     progress = { onlineFraction },
                     color = ApexNeonGreen,
-                    trackColor = ApexObsidianBg,
+                    trackColor = Color.Black.copy(alpha = 0.16f),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(8.dp)
@@ -679,11 +658,11 @@ private fun AdminDashboardSection(
 
         // Recent Admin Activities section
         Surface(
-            color = ApexElevatedCard,
+            color = Color.Transparent,
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, ApexBorderSubtle, RoundedCornerShape(12.dp))
+                .border(1.dp, Color.Black.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
         ) {
             Column(
                 modifier = Modifier.padding(12.dp),
@@ -697,20 +676,20 @@ private fun AdminDashboardSection(
                     Text(
                         text = "RECENT ADMIN ACTIVITIES",
                         style = MaterialTheme.typography.labelMedium,
-                        color = ApexCyanAccent,
+                        color = Color.Black,
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
                         text = "${cloudLogs.size} Audit Records",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ApexTextMuted
+                        color = Color.Black
                     )
                 }
                 if (cloudLogs.isEmpty()) {
                     Text(
                         text = "No recent admin activities recorded yet.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = ApexTextMuted
+                        color = Color.Black
                     )
                 } else {
                     cloudLogs.take(5).forEach { log ->
@@ -721,7 +700,8 @@ private fun AdminDashboardSection(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(ApexObsidianBg)
+                                .background(Color.Transparent)
+                                .border(1.dp, Color.Black.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -730,7 +710,7 @@ private fun AdminDashboardSection(
                                 Text(
                                     text = "${log.operation} • ${log.status}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (isErr) ApexCoralError else ApexNeonGreen,
+                                    color = if (isErr) ApexCoralError else Color.Black,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -738,7 +718,7 @@ private fun AdminDashboardSection(
                                 Text(
                                     text = "Key: ${log.licenseId.ifBlank { "—" }} • Dev: ${log.deviceId.take(12)}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = ApexTextSecondary,
+                                    color = Color.Black,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -747,7 +727,7 @@ private fun AdminDashboardSection(
                             Text(
                                 text = AdminConfig.formatTimestampDate(log.timestampMillis),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = ApexTextMuted
+                                color = Color.Black
                             )
                         }
                     }
@@ -770,7 +750,7 @@ private fun AdminEncryptionStatusCard(
     viewModel: ApexViewModel
 ) {
     val encStatus by viewModel.encryptionSecurityStatus.collectAsStateWithLifecycle()
-    val activeColor = if (encStatus.isEncryptionActive) ApexNeonGreen else ApexCoralError
+    val activeColor = if (encStatus.isEncryptionActive) Color.Black else ApexCoralError
     val lastVerifiedLabel = if (encStatus.lastSuccessfulVerificationMillis > 0L) {
         AdminConfig.formatTimestampDate(encStatus.lastSuccessfulVerificationMillis)
     } else {
@@ -778,7 +758,7 @@ private fun AdminEncryptionStatusCard(
     }
 
     Surface(
-        color = ApexElevatedCard,
+        color = Color.Transparent,
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -804,7 +784,7 @@ private fun AdminEncryptionStatusCard(
                     Text(
                         text = "ENCRYPTION STATUS",
                         style = MaterialTheme.typography.labelMedium,
-                        color = ApexCyanAccent,
+                        color = Color.Black,
                         fontWeight = FontWeight.ExtraBold
                     )
                 }
@@ -824,12 +804,12 @@ private fun AdminEncryptionStatusCard(
             FirebaseStatusRow(
                 label = "Storage Security",
                 value = if (encStatus.isEncryptionActive) "Protected" else encStatus.storageSecurityLabel,
-                valueColor = if (encStatus.isEncryptionActive) ApexNeonGreen else ApexAmberWarning
+                valueColor = Color.Black
             )
             FirebaseStatusRow(
                 label = "Last Successful Verification",
                 value = lastVerifiedLabel,
-                valueColor = ApexCyanAccent
+                valueColor = Color.Black
             )
             FirebaseStatusRow(
                 label = "Configuration Integrity Status",
@@ -847,25 +827,26 @@ private fun AdminMetricTile(
     accent: Color,
     modifier: Modifier = Modifier
 ) {
+    val borderColor = if (accent == ApexCoralError) ApexCoralError else Color.Black.copy(alpha = 0.5f)
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(ApexObsidianBg)
-            .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+            .background(Color.Transparent)
+            .border(1.dp, borderColor, RoundedCornerShape(10.dp))
             .padding(vertical = 10.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
             text = value,
             style = MaterialTheme.typography.titleLarge,
-            color = accent,
+            color = if (accent == ApexCoralError) ApexCoralError else Color.Black,
             fontWeight = FontWeight.ExtraBold,
             maxLines = 1
         )
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = ApexTextSecondary,
+            color = Color.Black,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center
@@ -880,11 +861,11 @@ private fun AdminFirebaseUsageCard(
     onRefreshClick: () -> Unit
 ) {
     Surface(
-        color = ApexElevatedCard,
+        color = Color.Transparent,
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, ApexBorderSubtle, RoundedCornerShape(14.dp))
+            .border(1.dp, Color.Black.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
             .testTag("admin_firebase_usage_card")
     ) {
         Column(
@@ -900,66 +881,66 @@ private fun AdminFirebaseUsageCard(
                     Icon(
                         imageVector = Icons.Default.CloudDone,
                         contentDescription = null,
-                        tint = ApexCyanAccent,
+                        tint = Color.Black,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "FIREBASE USAGE",
                         style = MaterialTheme.typography.titleSmall,
-                        color = ApexCyanAccent,
+                        color = Color.Black,
                         fontWeight = FontWeight.ExtraBold
                     )
                 }
                 Text(
                     text = "CURRENT PLAN: FREE",
                     style = MaterialTheme.typography.labelSmall,
-                    color = ApexNeonGreen,
+                    color = Color.Black,
                     fontWeight = FontWeight.Bold
                 )
             }
-            HorizontalDivider(color = ApexBorderSubtle)
+            HorizontalDivider(color = Color.Black.copy(alpha = 0.25f))
 
             FirebaseStatusRow(
                 label = "TODAY'S USAGE",
                 value = "${usageStats.todayReads} Reads • ${usageStats.todayWrites} Writes • ${usageStats.todayDeletes} Deletes",
-                valueColor = ApexTextPrimary
+                valueColor = Color.Black
             )
             FirebaseStatusRow(
                 label = "DAILY FREE LIMITS",
                 value = "50,000 Reads / 20,000 Writes / 20,000 Deletes",
-                valueColor = ApexTextSecondary
+                valueColor = Color.Black
             )
             FirebaseStatusRow(
                 label = "MONTHLY USAGE",
                 value = "USAGE DATA AVAILABLE IN FIREBASE CONSOLE",
-                valueColor = ApexCyanAccent
+                valueColor = Color.Black
             )
             FirebaseStatusRow(
                 label = "USAGE STATUS",
                 value = usageStats.usageStatus,
-                valueColor = ApexNeonGreen
+                valueColor = Color.Black
             )
             FirebaseStatusRow(
                 label = "STORED DATA USAGE",
                 value = usageStats.storedDataStatus,
-                valueColor = ApexTextSecondary
+                valueColor = Color.Black
             )
             FirebaseStatusRow(
                 label = "AUTHENTICATION ACTIVITY",
                 value = usageStats.authActivityStatus,
-                valueColor = ApexTextSecondary
+                valueColor = Color.Black
             )
             FirebaseStatusRow(
                 label = "CLOUD FUNCTION INVOCATIONS",
                 value = usageStats.cloudFunctionsStatus,
-                valueColor = ApexTextSecondary
+                valueColor = Color.Black
             )
 
             Text(
                 text = "Note: Continuous collection listeners have been eliminated to protect your free plan quota. Metrics reflect operations executed in this session.",
                 style = MaterialTheme.typography.labelSmall,
-                color = ApexTextMuted,
+                color = Color.Black,
                 fontSize = 10.sp
             )
         }
@@ -992,19 +973,19 @@ private fun AdminAppControlSection(
         Text(
             text = "2. APP CONTROL & ACCESS GOVERNANCE",
             style = MaterialTheme.typography.titleSmall,
-            color = ApexCyanAccent,
+            color = Color.Black,
             fontWeight = FontWeight.ExtraBold
         )
 
         // 1. Application Lock / Unlock Card
         Surface(
-            color = ApexElevatedCard,
+            color = Color.Transparent,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .border(
                     width = 1.5.dp,
-                    color = if (isLocked) ApexCoralError else ApexNeonGreen,
+                    color = if (isLocked) ApexCoralError else Color.Black.copy(alpha = 0.6f),
                     shape = RoundedCornerShape(14.dp)
                 )
         ) {
@@ -1021,21 +1002,21 @@ private fun AdminAppControlSection(
                         Icon(
                             imageVector = if (isLocked) Icons.Default.Lock else Icons.Default.LockOpen,
                             contentDescription = null,
-                            tint = if (isLocked) ApexCoralError else ApexNeonGreen,
+                            tint = if (isLocked) ApexCoralError else Color.Black,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "APPLICATION LOCK STATUS",
                             style = MaterialTheme.typography.labelMedium,
-                            color = ApexTextPrimary,
+                            color = Color.Black,
                             fontWeight = FontWeight.ExtraBold
                         )
                     }
                     Text(
                         text = if (isLocked) "LOCKED" else "UNLOCKED / ACTIVE",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (isLocked) ApexCoralError else ApexNeonGreen,
+                        color = if (isLocked) ApexCoralError else Color.Black,
                         fontWeight = FontWeight.ExtraBold
                     )
                 }
@@ -1047,22 +1028,26 @@ private fun AdminAppControlSection(
                         "Application is UNLOCKED. Valid users authenticated with the common access key can access the service."
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = ApexTextSecondary,
+                    color = Color.Black,
                     fontSize = 12.sp
                 )
 
                 OutlinedTextField(
                     value = customLockMessage,
                     onValueChange = { customLockMessage = it },
-                    label = { Text("Remote Lock / Maintenance Notice") },
+                    label = { Text("Remote Lock / Maintenance Notice", color = Color.Black) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = false,
                     maxLines = 3,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = ApexCyanAccent,
-                        unfocusedBorderColor = ApexBorderSubtle,
-                        focusedLabelColor = ApexCyanAccent,
-                        unfocusedLabelColor = ApexTextSecondary
+                        focusedBorderColor = Color.Black,
+                        unfocusedBorderColor = Color.Black.copy(alpha = 0.45f),
+                        focusedLabelColor = Color.Black,
+                        unfocusedLabelColor = Color.Black,
+                        focusedTextColor = Color.Black,
+                        unfocusedTextColor = Color.Black,
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent
                     )
                 )
 
@@ -1070,7 +1055,7 @@ private fun AdminAppControlSection(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Button(
+                    OutlinedButton(
                         onClick = {
                             if (isLocked) {
                                 viewModel.setRemoteAppLock(false, customLockMessage)
@@ -1079,10 +1064,11 @@ private fun AdminAppControlSection(
                             }
                         },
                         enabled = !isBusy,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isLocked) ApexNeonGreen else ApexCoralError,
-                            contentColor = if (isLocked) Color.Black else Color.White
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = Color.Black
                         ),
+                        border = BorderStroke(1.5.dp, if (isLocked) Color.Black else ApexCoralError),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1091,11 +1077,13 @@ private fun AdminAppControlSection(
                     ) {
                         Icon(
                             imageVector = if (isLocked) Icons.Default.LockOpen else Icons.Default.Lock,
-                            contentDescription = null
+                            contentDescription = null,
+                            tint = Color.Black
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = if (isLocked) "UNLOCK APPLICATION (RESTORE ACCESS)" else "LOCK APPLICATION NOW",
+                            color = Color.Black,
                             fontWeight = FontWeight.ExtraBold
                         )
                     }
@@ -1107,17 +1095,13 @@ private fun AdminAppControlSection(
         val isAutoLockExpired by viewModel.isAutoLockExpired.collectAsStateWithLifecycle()
         val autoLockRemainingSeconds by viewModel.autoLockRemainingSeconds.collectAsStateWithLifecycle()
         Surface(
-            color = ApexElevatedCard,
+            color = Color.Transparent,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .border(
                     width = 1.5.dp,
-                    color = when {
-                        isAutoLockExpired -> ApexCoralError
-                        globalConfig.autoLockEnabled -> ApexAmberWarning
-                        else -> ApexBorderSubtle
-                    },
+                    color = if (isAutoLockExpired) ApexCoralError else Color.Black.copy(alpha = 0.55f),
                     shape = RoundedCornerShape(14.dp)
                 )
                 .testTag("admin_auto_lock_timer_card")
@@ -1134,7 +1118,7 @@ private fun AdminAppControlSection(
                     Text(
                         text = "90-HOUR PER-DEVICE UPDATE TIMER",
                         style = MaterialTheme.typography.labelMedium,
-                        color = ApexAmberWarning,
+                        color = Color.Black,
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
@@ -1145,32 +1129,29 @@ private fun AdminAppControlSection(
                         },
                         style = MaterialTheme.typography.labelSmall,
                         fontFamily = FontFamily.Monospace,
-                        color = when {
-                            isAutoLockExpired -> ApexCoralError
-                            globalConfig.autoLockEnabled -> ApexNeonGreen
-                            else -> ApexTextMuted
-                        },
+                        color = if (isAutoLockExpired) ApexCoralError else Color.Black,
                         fontWeight = FontWeight.ExtraBold
                     )
                 }
-                HorizontalDivider(color = ApexBorderSubtle)
+                HorizontalDivider(color = Color.Black.copy(alpha = 0.25f))
                 Text(
                     text = "Each device runs its own independent 90-hour window (other phones stay unaffected). When expired, that device remains locked—even across reinstalls of the same APK—and redirects to Telegram (${globalConfig.updateLink}) until a new APK is installed.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = ApexTextSecondary,
+                    color = Color.Black,
                     fontSize = 12.sp
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Button(
+                    OutlinedButton(
                         onClick = { viewModel.reactivate90HourSession() },
                         enabled = !isBusy,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = ApexAmberWarning,
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color.Transparent,
                             contentColor = Color.Black
                         ),
+                        border = BorderStroke(1.3.dp, Color.Black),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -1179,6 +1160,7 @@ private fun AdminAppControlSection(
                     ) {
                         Text(
                             text = "REACTIVATE 90H WINDOW",
+                            color = Color.Black,
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 11.sp
                         )
@@ -1191,6 +1173,11 @@ private fun AdminAppControlSection(
                             )
                         },
                         enabled = !isBusy,
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = Color.Black
+                        ),
+                        border = BorderStroke(1.3.dp, Color.Black),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -1199,7 +1186,7 @@ private fun AdminAppControlSection(
                     ) {
                         Text(
                             text = "DISABLE & UNLOCK",
-                            color = ApexNeonGreen,
+                            color = Color.Black,
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 11.sp
                         )
@@ -1212,11 +1199,11 @@ private fun AdminAppControlSection(
         val githubSyncStatus by viewModel.githubSyncStatus.collectAsStateWithLifecycle()
         val context = LocalContext.current
         Surface(
-            color = ApexElevatedCard,
+            color = Color.Transparent,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.5.dp, ApexCyanAccent.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+                .border(1.5.dp, Color.Black.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
                 .testTag("admin_destination_path_card")
         ) {
             var destinationPathInput by rememberSaveable(globalConfig.destinationPath) {
@@ -1271,30 +1258,30 @@ private fun AdminAppControlSection(
                         Icon(
                             imageVector = Icons.Default.FolderSpecial,
                             contentDescription = null,
-                            tint = ApexCyanAccent,
+                            tint = Color.Black,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "REMOTE FILE PATH CONTROL",
                             style = MaterialTheme.typography.labelMedium,
-                            color = ApexCyanAccent,
+                            color = Color.Black,
                             fontWeight = FontWeight.ExtraBold
                         )
                     }
                     Text(
                         text = "ANY PATH ALLOWED",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ApexNeonGreen,
+                        color = Color.Black,
                         fontWeight = FontWeight.Bold
                     )
                 }
-                HorizontalDivider(color = ApexBorderSubtle)
+                HorizontalDivider(color = Color.Black.copy(alpha = 0.25f))
 
                 Text(
-                    text = "Admin can enter ANY absolute, /sdcard, relative (e.g. Download/my.cfg), custom extension, or folder path. All user devices deploy localConfig.json to that exact target.",
+                    text = "Admin can enter ANY absolute, /sdcard, relative (e.g. Download/my.cfg), custom extension, or folder path. All user devices deploy the protected payload to that exact target.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = ApexTextSecondary,
+                    color = Color.Black,
                     fontSize = 12.sp
                 )
 
@@ -1302,15 +1289,15 @@ private fun AdminAppControlSection(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(ApexObsidianBg)
-                        .border(1.dp, ApexBorderSubtle, RoundedCornerShape(10.dp))
+                        .background(Color.Transparent)
+                        .border(1.dp, Color.Black.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
                         .padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Text(
                         text = "CURRENT SYNCED PATH (ALL USERS):",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ApexNeonGreen,
+                        color = Color.Black,
                         fontWeight = FontWeight.Bold,
                         fontSize = 10.sp
                     )
@@ -1318,7 +1305,7 @@ private fun AdminAppControlSection(
                         text = globalConfig.destinationPath.ifBlank { AdminConfig.DEFAULT_DESTINATION_PATH },
                         style = MaterialTheme.typography.bodySmall,
                         fontFamily = FontFamily.Monospace,
-                        color = ApexTextPrimary,
+                        color = Color.Black,
                         fontSize = 11.sp
                     )
                 }
@@ -1336,13 +1323,19 @@ private fun AdminAppControlSection(
                             pathMode = DestinationPathMode.AUTO
                         },
                         label = {
-                            Text("FF INDIA", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("FF INDIA", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = ApexNeonGreen,
+                            selectedContainerColor = Color.Black.copy(alpha = 0.14f),
                             selectedLabelColor = Color.Black,
-                            containerColor = ApexObsidianBg,
-                            labelColor = ApexTextPrimary
+                            containerColor = Color.Transparent,
+                            labelColor = Color.Black
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = normalizedPath == AdminConfig.PRESET_FF_INDIA_PATH,
+                            borderColor = Color.Black.copy(alpha = 0.45f),
+                            selectedBorderColor = Color.Black
                         ),
                         modifier = Modifier.testTag("admin_preset_ff_india_chip")
                     )
@@ -1353,13 +1346,19 @@ private fun AdminAppControlSection(
                             pathMode = DestinationPathMode.AUTO
                         },
                         label = {
-                            Text("FF MAX", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("FF MAX", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = ApexNeonGreen,
+                            selectedContainerColor = Color.Black.copy(alpha = 0.14f),
                             selectedLabelColor = Color.Black,
-                            containerColor = ApexObsidianBg,
-                            labelColor = ApexTextPrimary
+                            containerColor = Color.Transparent,
+                            labelColor = Color.Black
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = normalizedPath == AdminConfig.PRESET_FF_MAX_PATH,
+                            borderColor = Color.Black.copy(alpha = 0.45f),
+                            selectedBorderColor = Color.Black
                         ),
                         modifier = Modifier.testTag("admin_preset_ff_max_chip")
                     )
@@ -1370,13 +1369,19 @@ private fun AdminAppControlSection(
                             pathMode = DestinationPathMode.AUTO
                         },
                         label = {
-                            Text("FF NORMAL", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("FF NORMAL", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = ApexCyanAccent,
+                            selectedContainerColor = Color.Black.copy(alpha = 0.14f),
                             selectedLabelColor = Color.Black,
-                            containerColor = ApexObsidianBg,
-                            labelColor = ApexTextPrimary
+                            containerColor = Color.Transparent,
+                            labelColor = Color.Black
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = normalizedPath == AdminConfig.PRESET_FF_NORMAL_PATH,
+                            borderColor = Color.Black.copy(alpha = 0.45f),
+                            selectedBorderColor = Color.Black
                         ),
                         modifier = Modifier.testTag("admin_preset_ff_normal_chip")
                     )
@@ -1387,13 +1392,19 @@ private fun AdminAppControlSection(
                             pathMode = DestinationPathMode.AUTO
                         },
                         label = {
-                            Text("DOWNLOADS", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("DOWNLOADS", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = ApexAmberWarning,
+                            selectedContainerColor = Color.Black.copy(alpha = 0.14f),
                             selectedLabelColor = Color.Black,
-                            containerColor = ApexObsidianBg,
-                            labelColor = ApexTextPrimary
+                            containerColor = Color.Transparent,
+                            labelColor = Color.Black
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = normalizedPath == AdminConfig.PRESET_DOWNLOAD_PATH,
+                            borderColor = Color.Black.copy(alpha = 0.45f),
+                            selectedBorderColor = Color.Black
                         ),
                         modifier = Modifier.testTag("admin_preset_downloads_chip")
                     )
@@ -1409,13 +1420,19 @@ private fun AdminAppControlSection(
                             selected = pathMode == mode,
                             onClick = { pathMode = mode },
                             label = {
-                                Text(mode.label, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text(mode.label, color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = ApexCyanAccent,
+                                selectedContainerColor = Color.Black.copy(alpha = 0.14f),
                                 selectedLabelColor = Color.Black,
-                                containerColor = ApexObsidianBg,
-                                labelColor = ApexTextSecondary
+                                containerColor = Color.Transparent,
+                                labelColor = Color.Black
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = pathMode == mode,
+                                borderColor = Color.Black.copy(alpha = 0.45f),
+                                selectedBorderColor = Color.Black
                             ),
                             modifier = Modifier.testTag("admin_path_mode_${mode.name.lowercase()}")
                         )
@@ -1425,8 +1442,8 @@ private fun AdminAppControlSection(
                 OutlinedTextField(
                     value = destinationPathInput,
                     onValueChange = { destinationPathInput = it },
-                    label = { Text("Any Custom File or Folder Path") },
-                    placeholder = { Text(AdminConfig.PRESET_FF_INDIA_PATH) },
+                    label = { Text("Any Custom File or Folder Path", color = Color.Black) },
+                    placeholder = { Text(AdminConfig.PRESET_FF_INDIA_PATH, color = Color.Black.copy(alpha = 0.6f)) },
                     singleLine = false,
                     maxLines = 3,
                     trailingIcon = {
@@ -1437,18 +1454,20 @@ private fun AdminAppControlSection(
                                 Icon(
                                     imageVector = Icons.Default.Clear,
                                     contentDescription = "Clear Path",
-                                    tint = ApexTextSecondary
+                                    tint = Color.Black
                                 )
                             }
                         }
                     },
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = ApexCyanAccent,
-                        unfocusedBorderColor = ApexBorderSubtle,
-                        focusedLabelColor = ApexCyanAccent,
-                        unfocusedLabelColor = ApexTextSecondary,
-                        focusedTextColor = ApexTextPrimary,
-                        unfocusedTextColor = ApexTextPrimary
+                        focusedBorderColor = Color.Black,
+                        unfocusedBorderColor = Color.Black.copy(alpha = 0.45f),
+                        focusedLabelColor = Color.Black,
+                        unfocusedLabelColor = Color.Black,
+                        focusedTextColor = Color.Black,
+                        unfocusedTextColor = Color.Black,
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1459,15 +1478,15 @@ private fun AdminAppControlSection(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(ApexObsidianBg)
-                        .border(1.dp, ApexCyanAccent.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                        .background(Color.Transparent)
+                        .border(1.dp, Color.Black.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
                         .padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
                         text = "RESOLVED TARGET ON USER DEVICES:",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ApexCyanAccent,
+                        color = Color.Black,
                         fontWeight = FontWeight.Bold,
                         fontSize = 10.sp
                     )
@@ -1475,7 +1494,7 @@ private fun AdminAppControlSection(
                         text = previewResolvedPath,
                         style = MaterialTheme.typography.bodySmall,
                         fontFamily = FontFamily.Monospace,
-                        color = ApexTextPrimary,
+                        color = Color.Black,
                         fontSize = 11.sp
                     )
                 }
@@ -1489,7 +1508,7 @@ private fun AdminAppControlSection(
                     )
                 }
 
-                Button(
+                OutlinedButton(
                     onClick = {
                         viewModel.updateAdminDestinationPath(
                             newPath = finalPathToSave,
@@ -1497,30 +1516,31 @@ private fun AdminAppControlSection(
                         )
                     },
                     enabled = !isBusy && isValidCustomPath,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = ApexCyanAccent,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color.Transparent,
                         contentColor = Color.Black
                     ),
+                    border = BorderStroke(1.5.dp, Color.Black),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
                         .testTag("admin_save_destination_path_button")
                 ) {
-                    Icon(imageVector = Icons.Default.Save, contentDescription = null)
+                    Icon(imageVector = Icons.Default.Save, contentDescription = null, tint = Color.Black)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("SAVE FILE PATH TO FIREBASE", fontWeight = FontWeight.ExtraBold)
+                    Text("SAVE FILE PATH TO FIREBASE", color = Color.Black, fontWeight = FontWeight.ExtraBold)
                 }
             }
         }
 
         // 2B. GitHub Remote Server Control Card (99% Storage & Control / 1% Firebase Pointer)
         Surface(
-            color = ApexElevatedCard,
+            color = Color.Transparent,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.5.dp, ApexNeonGreen.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
+                .border(1.5.dp, Color.Black.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
                 .testTag("admin_github_server_card")
         ) {
             var githubUrlInput by rememberSaveable(globalConfig.githubServerUrl) {
@@ -1560,40 +1580,40 @@ private fun AdminAppControlSection(
                         Icon(
                             imageVector = Icons.Default.CloudDone,
                             contentDescription = null,
-                            tint = ApexNeonGreen,
+                            tint = Color.Black,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "GITHUB REMOTE SERVER (99% CTRL)",
                             style = MaterialTheme.typography.labelMedium,
-                            color = ApexNeonGreen,
+                            color = Color.Black,
                             fontWeight = FontWeight.ExtraBold
                         )
                     }
                     Text(
                         text = githubSyncStatus,
                         style = MaterialTheme.typography.labelSmall,
-                        color = ApexCyanAccent,
+                        color = Color.Black,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                HorizontalDivider(color = ApexBorderSubtle)
+                HorizontalDivider(color = Color.Black.copy(alpha = 0.25f))
 
                 Text(
                     text = "Store 99% of app controls, paths, serverUrl, locks, 90h timer & APK update links on GitHub so Firebase stores only a ~1% footprint.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = ApexTextSecondary,
+                    color = Color.Black,
                     fontSize = 12.sp
                 )
 
                 OutlinedTextField(
                     value = githubUrlInput,
                     onValueChange = { githubUrlInput = it },
-                    label = { Text("GitHub Raw / Blob Config JSON URL") },
-                    placeholder = { Text("https://raw.githubusercontent.com/<user>/<repo>/main/config.json") },
+                    label = { Text("GitHub Raw / Blob Config JSON URL", color = Color.Black) },
+                    placeholder = { Text("https://raw.githubusercontent.com/<user>/<repo>/main/config.json", color = Color.Black.copy(alpha = 0.6f)) },
                     singleLine = false,
                     maxLines = 2,
                     trailingIcon = {
@@ -1602,64 +1622,69 @@ private fun AdminAppControlSection(
                                 Icon(
                                     imageVector = Icons.Default.Clear,
                                     contentDescription = "Clear GitHub URL",
-                                    tint = ApexTextSecondary
+                                    tint = Color.Black
                                 )
                             }
                         }
                     },
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = ApexNeonGreen,
-                        unfocusedBorderColor = ApexBorderSubtle,
-                        focusedLabelColor = ApexNeonGreen,
-                        unfocusedLabelColor = ApexTextSecondary,
-                        focusedTextColor = ApexTextPrimary,
-                        unfocusedTextColor = ApexTextPrimary
+                        focusedBorderColor = Color.Black,
+                        unfocusedBorderColor = Color.Black.copy(alpha = 0.45f),
+                        focusedLabelColor = Color.Black,
+                        unfocusedLabelColor = Color.Black,
+                        focusedTextColor = Color.Black,
+                        unfocusedTextColor = Color.Black,
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("admin_github_server_url_input")
                 )
 
-                Button(
+                OutlinedButton(
                     onClick = { viewModel.saveAndSyncGitHubServerUrl(githubUrlInput) },
                     enabled = !isBusy,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = ApexNeonGreen,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color.Transparent,
                         contentColor = Color.Black
                     ),
+                    border = BorderStroke(1.5.dp, Color.Black),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
                         .testTag("admin_save_github_server_button")
                 ) {
-                    Icon(imageVector = Icons.Default.CloudDone, contentDescription = null)
+                    Icon(imageVector = Icons.Default.CloudDone, contentDescription = null, tint = Color.Black)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("SAVE & SYNC GITHUB SERVER", fontWeight = FontWeight.ExtraBold)
+                    Text("SAVE & SYNC GITHUB SERVER", color = Color.Black, fontWeight = FontWeight.ExtraBold)
                 }
 
-                HorizontalDivider(color = ApexBorderSubtle)
+                HorizontalDivider(color = Color.Black.copy(alpha = 0.25f))
 
                 Text(
                     text = "DIRECT PUSH TO GITHUB REPOSITORY",
                     style = MaterialTheme.typography.labelSmall,
-                    color = ApexCyanAccent,
+                    color = Color.Black,
                     fontWeight = FontWeight.Bold
                 )
 
                 OutlinedTextField(
                     value = repoInput,
                     onValueChange = { repoInput = it },
-                    label = { Text("GitHub Repository (owner/repo)") },
-                    placeholder = { Text("username/apex-config") },
+                    label = { Text("GitHub Repository (owner/repo)", color = Color.Black) },
+                    placeholder = { Text("username/apex-config", color = Color.Black.copy(alpha = 0.6f)) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = ApexCyanAccent,
-                        unfocusedBorderColor = ApexBorderSubtle,
-                        focusedLabelColor = ApexCyanAccent,
-                        unfocusedLabelColor = ApexTextSecondary,
-                        focusedTextColor = ApexTextPrimary,
-                        unfocusedTextColor = ApexTextPrimary
+                        focusedBorderColor = Color.Black,
+                        unfocusedBorderColor = Color.Black.copy(alpha = 0.45f),
+                        focusedLabelColor = Color.Black,
+                        unfocusedLabelColor = Color.Black,
+                        focusedTextColor = Color.Black,
+                        unfocusedTextColor = Color.Black,
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1673,16 +1698,18 @@ private fun AdminAppControlSection(
                     OutlinedTextField(
                         value = branchInput,
                         onValueChange = { branchInput = it },
-                        label = { Text("Branch") },
-                        placeholder = { Text("main") },
+                        label = { Text("Branch", color = Color.Black) },
+                        placeholder = { Text("main", color = Color.Black.copy(alpha = 0.6f)) },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = ApexCyanAccent,
-                            unfocusedBorderColor = ApexBorderSubtle,
-                            focusedLabelColor = ApexCyanAccent,
-                            unfocusedLabelColor = ApexTextSecondary,
-                            focusedTextColor = ApexTextPrimary,
-                            unfocusedTextColor = ApexTextPrimary
+                            focusedBorderColor = Color.Black,
+                            unfocusedBorderColor = Color.Black.copy(alpha = 0.45f),
+                            focusedLabelColor = Color.Black,
+                            unfocusedLabelColor = Color.Black,
+                            focusedTextColor = Color.Black,
+                            unfocusedTextColor = Color.Black,
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent
                         ),
                         modifier = Modifier
                             .weight(0.42f)
@@ -1691,16 +1718,18 @@ private fun AdminAppControlSection(
                     OutlinedTextField(
                         value = filePathInput,
                         onValueChange = { filePathInput = it },
-                        label = { Text("File Path") },
-                        placeholder = { Text("config.json") },
+                        label = { Text("File Path", color = Color.Black) },
+                        placeholder = { Text("config.json", color = Color.Black.copy(alpha = 0.6f)) },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = ApexCyanAccent,
-                            unfocusedBorderColor = ApexBorderSubtle,
-                            focusedLabelColor = ApexCyanAccent,
-                            unfocusedLabelColor = ApexTextSecondary,
-                            focusedTextColor = ApexTextPrimary,
-                            unfocusedTextColor = ApexTextPrimary
+                            focusedBorderColor = Color.Black,
+                            unfocusedBorderColor = Color.Black.copy(alpha = 0.45f),
+                            focusedLabelColor = Color.Black,
+                            unfocusedLabelColor = Color.Black,
+                            focusedTextColor = Color.Black,
+                            unfocusedTextColor = Color.Black,
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent
                         ),
                         modifier = Modifier
                             .weight(0.58f)
@@ -1711,8 +1740,8 @@ private fun AdminAppControlSection(
                 OutlinedTextField(
                     value = patInput,
                     onValueChange = { patInput = it },
-                    label = { Text("GitHub PAT Token (Session Only)") },
-                    placeholder = { Text("github_pat_... (never stored)") },
+                    label = { Text("GitHub PAT Token (Session Only)", color = Color.Black) },
+                    placeholder = { Text("github_pat_... (never stored)", color = Color.Black.copy(alpha = 0.6f)) },
                     singleLine = true,
                     visualTransformation = if (showPat) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
@@ -1720,24 +1749,26 @@ private fun AdminAppControlSection(
                             Icon(
                                 imageVector = if (showPat) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                                 contentDescription = if (showPat) "Hide token" else "Show token",
-                                tint = ApexTextSecondary
+                                tint = Color.Black
                             )
                         }
                     },
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = ApexCyanAccent,
-                        unfocusedBorderColor = ApexBorderSubtle,
-                        focusedLabelColor = ApexCyanAccent,
-                        unfocusedLabelColor = ApexTextSecondary,
-                        focusedTextColor = ApexTextPrimary,
-                        unfocusedTextColor = ApexTextPrimary
+                        focusedBorderColor = Color.Black,
+                        unfocusedBorderColor = Color.Black.copy(alpha = 0.45f),
+                        focusedLabelColor = Color.Black,
+                        unfocusedLabelColor = Color.Black,
+                        focusedTextColor = Color.Black,
+                        unfocusedTextColor = Color.Black,
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("admin_github_pat_input")
                 )
 
-                Button(
+                OutlinedButton(
                     onClick = {
                         viewModel.pushConfigToGitHubRepo(
                             repoInput = repoInput,
@@ -1747,27 +1778,28 @@ private fun AdminAppControlSection(
                         )
                     },
                     enabled = !isBusy && repoInput.isNotBlank() && patInput.trim().length >= 10,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = ApexCyanAccent,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color.Transparent,
                         contentColor = Color.Black
                     ),
+                    border = BorderStroke(1.5.dp, Color.Black),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
                         .testTag("admin_push_github_config_button")
                 ) {
-                    Icon(imageVector = Icons.Default.Save, contentDescription = null)
+                    Icon(imageVector = Icons.Default.Save, contentDescription = null, tint = Color.Black)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("PUSH 99% CONFIG TO GITHUB", fontWeight = FontWeight.ExtraBold)
+                    Text("PUSH 99% CONFIG TO GITHUB", color = Color.Black, fontWeight = FontWeight.ExtraBold)
                 }
 
-                HorizontalDivider(color = ApexBorderSubtle)
+                HorizontalDivider(color = Color.Black.copy(alpha = 0.25f))
 
                 Text(
                     text = "GITHUB BACKGROUND VIDEO (MP4)",
                     style = MaterialTheme.typography.labelSmall,
-                    color = ApexNeonGreen,
+                    color = Color.Black,
                     fontWeight = FontWeight.Bold
                 )
 
@@ -1779,7 +1811,7 @@ private fun AdminAppControlSection(
                     Text(
                         text = "Loop Video in App Background",
                         style = MaterialTheme.typography.bodySmall,
-                        color = ApexTextPrimary,
+                        color = Color.Black,
                         fontWeight = FontWeight.SemiBold
                     )
                     Switch(
@@ -1789,8 +1821,9 @@ private fun AdminAppControlSection(
                             viewModel.updateBackgroundVideoConfig(videoUrlInput, checked)
                         },
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.Black,
-                            checkedTrackColor = ApexNeonGreen
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = ApexNeonGreen,
+                            uncheckedTrackColor = Color.Black.copy(alpha = 0.14f)
                         ),
                         modifier = Modifier.testTag("admin_github_video_switch")
                     )
@@ -1799,17 +1832,19 @@ private fun AdminAppControlSection(
                 OutlinedTextField(
                     value = videoUrlInput,
                     onValueChange = { videoUrlInput = it },
-                    label = { Text("GitHub Video Raw / Blob URL (MP4)") },
-                    placeholder = { Text("https://raw.githubusercontent.com/<user>/<repo>/main/assets/apex_bg.mp4") },
+                    label = { Text("GitHub Video Raw / Blob URL (MP4)", color = Color.Black) },
+                    placeholder = { Text("https://raw.githubusercontent.com/<user>/<repo>/main/assets/apex_bg.mp4", color = Color.Black.copy(alpha = 0.6f)) },
                     singleLine = false,
                     maxLines = 2,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = ApexNeonGreen,
-                        unfocusedBorderColor = ApexBorderSubtle,
-                        focusedLabelColor = ApexNeonGreen,
-                        unfocusedLabelColor = ApexTextSecondary,
-                        focusedTextColor = ApexTextPrimary,
-                        unfocusedTextColor = ApexTextPrimary
+                        focusedBorderColor = Color.Black,
+                        unfocusedBorderColor = Color.Black.copy(alpha = 0.45f),
+                        focusedLabelColor = Color.Black,
+                        unfocusedLabelColor = Color.Black,
+                        focusedTextColor = Color.Black,
+                        unfocusedTextColor = Color.Black,
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1819,16 +1854,18 @@ private fun AdminAppControlSection(
                 OutlinedTextField(
                     value = videoFilePathInput,
                     onValueChange = { videoFilePathInput = it },
-                    label = { Text("GitHub Video Upload Path") },
-                    placeholder = { Text("assets/apex_bg.mp4") },
+                    label = { Text("GitHub Video Upload Path", color = Color.Black) },
+                    placeholder = { Text("assets/apex_bg.mp4", color = Color.Black.copy(alpha = 0.6f)) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = ApexCyanAccent,
-                        unfocusedBorderColor = ApexBorderSubtle,
-                        focusedLabelColor = ApexCyanAccent,
-                        unfocusedLabelColor = ApexTextSecondary,
-                        focusedTextColor = ApexTextPrimary,
-                        unfocusedTextColor = ApexTextPrimary
+                        focusedBorderColor = Color.Black,
+                        unfocusedBorderColor = Color.Black.copy(alpha = 0.45f),
+                        focusedLabelColor = Color.Black,
+                        unfocusedLabelColor = Color.Black,
+                        focusedTextColor = Color.Black,
+                        unfocusedTextColor = Color.Black,
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1842,17 +1879,21 @@ private fun AdminAppControlSection(
                     OutlinedButton(
                         onClick = { viewModel.updateBackgroundVideoConfig(videoUrlInput, videoEnabledInput) },
                         enabled = !isBusy,
-                        border = BorderStroke(1.dp, ApexNeonGreen),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = Color.Black
+                        ),
+                        border = BorderStroke(1.3.dp, Color.Black),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
                             .testTag("admin_save_video_url_button")
                     ) {
-                        Text("APPLY VIDEO URL", color = ApexNeonGreen, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        Text("APPLY VIDEO URL", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                     }
 
-                    Button(
+                    OutlinedButton(
                         onClick = {
                             viewModel.pushBackgroundVideoToGitHubRepo(
                                 repoInput = repoInput,
@@ -1863,17 +1904,18 @@ private fun AdminAppControlSection(
                             )
                         },
                         enabled = !isBusy && repoInput.isNotBlank() && patInput.trim().length >= 10,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = ApexNeonGreen,
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color.Transparent,
                             contentColor = Color.Black
                         ),
+                        border = BorderStroke(1.3.dp, Color.Black),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
                             .testTag("admin_push_github_video_button")
                     ) {
-                        Text("PUSH VIDEO TO GITHUB", fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
+                        Text("PUSH VIDEO TO GITHUB", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
                     }
                 }
 
@@ -1884,7 +1926,11 @@ private fun AdminAppControlSection(
                     OutlinedButton(
                         onClick = { viewModel.syncGitHubServerNow() },
                         enabled = !isBusy && globalConfig.githubServerUrl.isNotBlank(),
-                        border = BorderStroke(1.dp, ApexCyanAccent),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = Color.Black
+                        ),
+                        border = BorderStroke(1.dp, Color.Black),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -1894,11 +1940,11 @@ private fun AdminAppControlSection(
                         Icon(
                             imageVector = Icons.Default.Refresh,
                             contentDescription = null,
-                            tint = ApexCyanAccent,
+                            tint = Color.Black,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("SYNC NOW", color = ApexCyanAccent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        Text("SYNC NOW", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                     }
 
                     OutlinedButton(
@@ -1909,7 +1955,11 @@ private fun AdminAppControlSection(
                                 text = GitHubServerClient.buildGitHubTemplateJson(globalConfig, controlState)
                             )
                         },
-                        border = BorderStroke(1.dp, ApexAmberWarning),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = Color.Black
+                        ),
+                        border = BorderStroke(1.dp, Color.Black),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -1919,11 +1969,11 @@ private fun AdminAppControlSection(
                         Icon(
                             imageVector = Icons.Default.ContentCopy,
                             contentDescription = null,
-                            tint = ApexAmberWarning,
+                            tint = Color.Black,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("COPY 99% JSON", color = ApexAmberWarning, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        Text("COPY 99% JSON", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                     }
                 }
             }
@@ -1931,11 +1981,11 @@ private fun AdminAppControlSection(
 
         // 2. Single Common Access Key Update Card
         Surface(
-            color = ApexElevatedCard,
+            color = Color.Transparent,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, ApexBorderSubtle, RoundedCornerShape(14.dp))
+                .border(1.dp, Color.Black.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
         ) {
             Column(
                 modifier = Modifier.padding(14.dp),
@@ -1950,75 +2000,80 @@ private fun AdminAppControlSection(
                         Icon(
                             imageVector = Icons.Default.Key,
                             contentDescription = null,
-                            tint = ApexCyanAccent,
+                            tint = Color.Black,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "COMMON ACCESS KEY",
                             style = MaterialTheme.typography.labelMedium,
-                            color = ApexCyanAccent,
+                            color = Color.Black,
                             fontWeight = FontWeight.Bold
                         )
                     }
                     Text(
                         text = "SINGLE KEY SYSTEM",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ApexNeonGreen,
+                        color = Color.Black,
                         fontWeight = FontWeight.Bold
                     )
                 }
-                HorizontalDivider(color = ApexBorderSubtle)
+                HorizontalDivider(color = Color.Black.copy(alpha = 0.25f))
 
                 Text(
                     text = "All authorized users log in with this single common key. Individual key generation has been removed to minimize Firebase database usage.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = ApexTextSecondary,
+                    color = Color.Black,
                     fontSize = 12.sp
                 )
 
                 OutlinedTextField(
                     value = newKeyInput,
                     onValueChange = { newKeyInput = it.uppercase() },
-                    label = { Text("User Access Key (SHA-256 Stored)") },
-                    placeholder = { Text("Enter new User Access Key") },
+                    label = { Text("User Access Key (SHA-256 Stored)", color = Color.Black) },
+                    placeholder = { Text("Enter new User Access Key", color = Color.Black.copy(alpha = 0.6f)) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = ApexCyanAccent,
-                        unfocusedBorderColor = ApexBorderSubtle,
-                        focusedLabelColor = ApexCyanAccent,
-                        unfocusedLabelColor = ApexTextSecondary
+                        focusedBorderColor = Color.Black,
+                        unfocusedBorderColor = Color.Black.copy(alpha = 0.45f),
+                        focusedLabelColor = Color.Black,
+                        unfocusedLabelColor = Color.Black,
+                        focusedTextColor = Color.Black,
+                        unfocusedTextColor = Color.Black,
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Button(
+                OutlinedButton(
                     onClick = { viewModel.updateCommonAccessKey(newKeyInput) },
                     enabled = !isBusy && newKeyInput.trim().length >= 8,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = ApexCyanAccent,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color.Transparent,
                         contentColor = Color.Black
                     ),
+                    border = BorderStroke(1.5.dp, Color.Black),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
                         .testTag("admin_update_common_key_button")
                 ) {
-                    Icon(imageVector = Icons.Default.Save, contentDescription = null)
+                    Icon(imageVector = Icons.Default.Save, contentDescription = null, tint = Color.Black)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("UPDATE COMMON ACCESS KEY IN FIREBASE", fontWeight = FontWeight.ExtraBold)
+                    Text("UPDATE COMMON ACCESS KEY IN FIREBASE", color = Color.Black, fontWeight = FontWeight.ExtraBold)
                 }
             }
         }
 
         // 3. App Update Link & Version Management Card
         Surface(
-            color = ApexElevatedCard,
+            color = Color.Transparent,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, ApexBorderSubtle, RoundedCornerShape(14.dp))
+                .border(1.dp, Color.Black.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
         ) {
             var updateLinkInput by rememberSaveable(globalConfig.updateLink) { mutableStateOf(globalConfig.updateLink) }
             var latestVerInput by rememberSaveable(globalConfig.latestAppVersion) { mutableStateOf(globalConfig.latestAppVersion.toString()) }
@@ -2037,44 +2092,48 @@ private fun AdminAppControlSection(
                         Icon(
                             imageVector = Icons.Default.SystemUpdate,
                             contentDescription = null,
-                            tint = ApexNeonGreen,
+                            tint = Color.Black,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "APP UPDATE LINK & VERSION MANAGEMENT",
                             style = MaterialTheme.typography.labelMedium,
-                            color = ApexNeonGreen,
+                            color = Color.Black,
                             fontWeight = FontWeight.Bold
                         )
                     }
                     Text(
                         text = "OTA UPDATE",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ApexCyanAccent,
+                        color = Color.Black,
                         fontWeight = FontWeight.Bold
                     )
                 }
-                HorizontalDivider(color = ApexBorderSubtle)
+                HorizontalDivider(color = Color.Black.copy(alpha = 0.25f))
 
                 Text(
                     text = "Provide the APK download link or update web page URL where users can download the latest version of APEX ID UNBAN.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = ApexTextSecondary,
+                    color = Color.Black,
                     fontSize = 12.sp
                 )
 
                 OutlinedTextField(
                     value = updateLinkInput,
                     onValueChange = { updateLinkInput = it },
-                    label = { Text("App Update Download Link (URL)") },
-                    placeholder = { Text("https://example.com/apex_update.apk") },
+                    label = { Text("App Update Download Link (URL)", color = Color.Black) },
+                    placeholder = { Text("https://example.com/apex_update.apk", color = Color.Black.copy(alpha = 0.6f)) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = ApexNeonGreen,
-                        unfocusedBorderColor = ApexBorderSubtle,
-                        focusedLabelColor = ApexNeonGreen,
-                        unfocusedLabelColor = ApexTextSecondary
+                        focusedBorderColor = Color.Black,
+                        unfocusedBorderColor = Color.Black.copy(alpha = 0.45f),
+                        focusedLabelColor = Color.Black,
+                        unfocusedLabelColor = Color.Black,
+                        focusedTextColor = Color.Black,
+                        unfocusedTextColor = Color.Black,
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -2086,14 +2145,18 @@ private fun AdminAppControlSection(
                     OutlinedTextField(
                         value = latestVerInput,
                         onValueChange = { latestVerInput = it },
-                        label = { Text("Latest Version Code") },
-                        placeholder = { Text("2") },
+                        label = { Text("Latest Version Code", color = Color.Black) },
+                        placeholder = { Text("2", color = Color.Black.copy(alpha = 0.6f)) },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = ApexNeonGreen,
-                            unfocusedBorderColor = ApexBorderSubtle,
-                            focusedLabelColor = ApexNeonGreen,
-                            unfocusedLabelColor = ApexTextSecondary
+                            focusedBorderColor = Color.Black,
+                            unfocusedBorderColor = Color.Black.copy(alpha = 0.45f),
+                            focusedLabelColor = Color.Black,
+                            unfocusedLabelColor = Color.Black,
+                            focusedTextColor = Color.Black,
+                            unfocusedTextColor = Color.Black,
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent
                         ),
                         modifier = Modifier.weight(1f)
                     )
@@ -2102,20 +2165,24 @@ private fun AdminAppControlSection(
                 OutlinedTextField(
                     value = updateDescInput,
                     onValueChange = { updateDescInput = it },
-                    label = { Text("Update Release Notes / Description") },
-                    placeholder = { Text("Bug fixes and performance improvements.") },
+                    label = { Text("Update Release Notes / Description", color = Color.Black) },
+                    placeholder = { Text("Bug fixes and performance improvements.", color = Color.Black.copy(alpha = 0.6f)) },
                     singleLine = false,
                     maxLines = 3,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = ApexNeonGreen,
-                        unfocusedBorderColor = ApexBorderSubtle,
-                        focusedLabelColor = ApexNeonGreen,
-                        unfocusedLabelColor = ApexTextSecondary
+                        focusedBorderColor = Color.Black,
+                        unfocusedBorderColor = Color.Black.copy(alpha = 0.45f),
+                        focusedLabelColor = Color.Black,
+                        unfocusedLabelColor = Color.Black,
+                        focusedTextColor = Color.Black,
+                        unfocusedTextColor = Color.Black,
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Button(
+                OutlinedButton(
                     onClick = {
                         val targetVersion = latestVerInput.toIntOrNull() ?: (globalConfig.latestAppVersion + 1)
                         viewModel.saveAdminGlobalAppConfig(
@@ -2134,29 +2201,30 @@ private fun AdminAppControlSection(
                         )
                     },
                     enabled = !isBusy && updateLinkInput.isNotBlank(),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = ApexNeonGreen,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color.Transparent,
                         contentColor = Color.Black
                     ),
+                    border = BorderStroke(1.5.dp, Color.Black),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
                 ) {
-                    Icon(imageVector = Icons.Default.Download, contentDescription = null)
+                    Icon(imageVector = Icons.Default.Download, contentDescription = null, tint = Color.Black)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("PUBLISH UPDATE LINK TO FIREBASE", fontWeight = FontWeight.ExtraBold)
+                    Text("PUBLISH UPDATE LINK TO FIREBASE", color = Color.Black, fontWeight = FontWeight.ExtraBold)
                 }
             }
         }
 
         // 3. Device Verification & Authorized Devices Management Card
         Surface(
-            color = ApexElevatedCard,
+            color = Color.Transparent,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, ApexBorderSubtle, RoundedCornerShape(14.dp))
+                .border(1.dp, Color.Black.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
         ) {
             Column(
                 modifier = Modifier.padding(14.dp),
@@ -2170,49 +2238,54 @@ private fun AdminAppControlSection(
                     Text(
                         text = "AUTHORIZED DEVICE MANAGEMENT",
                         style = MaterialTheme.typography.labelMedium,
-                        color = ApexCyanAccent,
+                        color = Color.Black,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "${allDevices.size} Devices",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ApexNeonGreen,
+                        color = Color.Black,
                         fontWeight = FontWeight.Bold
                     )
                 }
-                HorizontalDivider(color = ApexBorderSubtle)
+                HorizontalDivider(color = Color.Black.copy(alpha = 0.25f))
 
                 Text(
                     text = "Each device is registered once during initial login and verified without repeated writes. Administrators can revoke access for any specific device below.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = ApexTextSecondary,
+                    color = Color.Black,
                     fontSize = 11.sp
                 )
 
                 OutlinedButton(
                     onClick = { viewModel.refreshManagedDevicesList() },
                     enabled = !isBusy,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color.Transparent,
+                        contentColor = Color.Black
+                    ),
+                    border = BorderStroke(1.dp, Color.Black),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(imageVector = Icons.Default.Refresh, contentDescription = null, tint = ApexCyanAccent)
+                    Icon(imageVector = Icons.Default.Refresh, contentDescription = null, tint = Color.Black)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("REFRESH AUTHORIZED DEVICES", color = ApexCyanAccent, fontWeight = FontWeight.Bold)
+                    Text("REFRESH AUTHORIZED DEVICES", color = Color.Black, fontWeight = FontWeight.Bold)
                 }
 
                 if (allDevices.isEmpty()) {
                     Text(
                         text = "No devices registered yet. Devices register once upon login.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = ApexTextMuted
+                        color = Color.Black
                     )
                 } else {
                     allDevices.take(15).forEach { device ->
                         Surface(
-                            color = ApexSurfaceCard,
+                            color = Color.Transparent,
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .border(1.dp, ApexBorderSubtle, RoundedCornerShape(8.dp))
+                                .border(1.dp, Color.Black.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
                         ) {
                             Row(
                                 modifier = Modifier
@@ -2225,13 +2298,13 @@ private fun AdminAppControlSection(
                                     Text(
                                         text = device.deviceName.ifBlank { "Android Device" },
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = ApexTextPrimary,
+                                        color = Color.Black,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
                                         text = "ID: ${device.deviceId.take(16)}... • Status: ${if (device.isLocked) "REVOKED" else "VERIFIED"}",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (device.isLocked) ApexCoralError else ApexNeonGreen,
+                                        color = if (device.isLocked) ApexCoralError else Color.Black,
                                         fontSize = 10.sp
                                     )
                                 }
@@ -2239,11 +2312,14 @@ private fun AdminAppControlSection(
                                     onClick = { viewModel.setDeviceLockStatus(device.deviceId, !device.isLocked) },
                                     enabled = !isBusy,
                                     colors = ButtonDefaults.outlinedButtonColors(
-                                        contentColor = if (device.isLocked) ApexNeonGreen else ApexCoralError
-                                    )
+                                        containerColor = Color.Transparent,
+                                        contentColor = Color.Black
+                                    ),
+                                    border = BorderStroke(1.dp, if (device.isLocked) Color.Black else ApexCoralError)
                                 ) {
                                     Text(
                                         text = if (device.isLocked) "AUTHORIZE" else "REVOKE",
+                                        color = Color.Black,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 11.sp
                                     )
@@ -2263,26 +2339,30 @@ private fun AdminAppControlSection(
             text = {
                 Text(
                     text = "Are you sure you want to lock the application remotely? Ordinary users will be blocked from accessing protected features until unlocked.",
-                    color = ApexTextPrimary
+                    color = Color.Black
                 )
             },
             confirmButton = {
-                Button(
+                OutlinedButton(
                     onClick = {
                         showLockConfirmDialog = false
                         viewModel.setRemoteAppLock(true, customLockMessage)
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = ApexCoralError)
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color.Transparent,
+                        contentColor = Color.Black
+                    ),
+                    border = BorderStroke(1.5.dp, ApexCoralError)
                 ) {
-                    Text("YES, LOCK APP", fontWeight = FontWeight.Bold)
+                    Text("YES, LOCK APP", color = Color.Black, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showLockConfirmDialog = false }) {
-                    Text("CANCEL", color = ApexTextSecondary)
+                    Text("CANCEL", color = Color.Black)
                 }
             },
-            containerColor = ApexElevatedCard
+            containerColor = ApexLightFrostedSurface
         )
     }
 }
@@ -2307,39 +2387,43 @@ private fun AdminDeviceManagementSection(
         val (deviceId, licenseId) = pendingUnbindDevice!!
         AlertDialog(
             onDismissRequest = { pendingUnbindDevice = null },
-            containerColor = ApexSurfaceCard,
-            titleContentColor = ApexAmberWarning,
-            textContentColor = ApexTextPrimary,
+            containerColor = ApexLightFrostedSurface,
+            titleContentColor = Color.Black,
+            textContentColor = Color.Black,
             icon = {
                 Icon(
                     imageVector = Icons.Default.LinkOff,
                     contentDescription = null,
-                    tint = ApexAmberWarning
+                    tint = Color.Black
                 )
             },
             title = {
-                Text("Reset Device Binding", fontWeight = FontWeight.ExtraBold)
+                Text("Reset Device Binding", color = Color.Black, fontWeight = FontWeight.ExtraBold)
             },
             text = {
-                Text("Remove and reset license binding from device ${deviceId.take(16)}? The user will need to re-verify with a valid license key.")
+                Text(
+                    "Remove and reset license binding from device ${deviceId.take(16)}? The user will need to re-verify with a valid license key.",
+                    color = Color.Black
+                )
             },
             confirmButton = {
-                Button(
+                OutlinedButton(
                     onClick = {
                         viewModel.removeAdminDeviceBinding(deviceId, licenseId)
                         pendingUnbindDevice = null
                     },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = ApexAmberWarning,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color.Transparent,
                         contentColor = Color.Black
-                    )
+                    ),
+                    border = BorderStroke(1.5.dp, Color.Black)
                 ) {
-                    Text("Reset Binding", fontWeight = FontWeight.Bold)
+                    Text("Reset Binding", color = Color.Black, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingUnbindDevice = null }) {
-                    Text("Cancel", color = ApexTextSecondary)
+                    Text("Cancel", color = Color.Black)
                 }
             }
         )
@@ -2349,7 +2433,7 @@ private fun AdminDeviceManagementSection(
         Text(
             text = "3. DEVICE BINDING & VERIFICATION (${maxOf(managedDevices.size, devicePresenceSummary.totalDevices)})",
             style = MaterialTheme.typography.titleSmall,
-            color = ApexCyanAccent,
+            color = Color.Black,
             fontWeight = FontWeight.ExtraBold
         )
 
@@ -2357,7 +2441,7 @@ private fun AdminDeviceManagementSection(
             Text(
                 text = "Waiting for verified device telemetry from Firebase...",
                 style = MaterialTheme.typography.bodySmall,
-                color = ApexTextMuted
+                color = Color.Black
             )
         }
 
@@ -2368,10 +2452,10 @@ private fun AdminDeviceManagementSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(ApexElevatedCard)
+                    .background(Color.Transparent)
                     .border(
                         1.dp,
-                        if (dev.isLocked) ApexCoralError else ApexBorderSubtle,
+                        if (dev.isLocked) ApexCoralError else Color.Black.copy(alpha = 0.45f),
                         RoundedCornerShape(12.dp)
                     )
                     .padding(12.dp),
@@ -2390,13 +2474,13 @@ private fun AdminDeviceManagementSection(
                             modifier = Modifier
                                 .size(9.dp)
                                 .clip(CircleShape)
-                                .background(if (online) ApexNeonGreen else ApexAmberWarning)
+                                .background(if (online) ApexNeonGreen else ApexCoralError)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "${dev.deviceName} (${dev.deviceModel})",
                             style = MaterialTheme.typography.titleSmall,
-                            color = ApexTextPrimary,
+                            color = Color.Black,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -2409,11 +2493,7 @@ private fun AdminDeviceManagementSection(
                             else -> if (online) "ONLINE" else "OFFLINE"
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = when {
-                            dev.isLocked -> ApexCoralError
-                            online -> ApexNeonGreen
-                            else -> ApexAmberWarning
-                        },
+                        color = if (dev.isLocked) ApexCoralError else Color.Black,
                         fontWeight = FontWeight.ExtraBold
                     )
                 }
@@ -2425,12 +2505,12 @@ private fun AdminDeviceManagementSection(
                     Text(
                         text = "ID: ${dev.deviceId.take(18)}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ApexCyanAccent
+                        color = Color.Black
                     )
                     Text(
                         text = "License: ${dev.licenseStatus} (${AdminConfig.formatDurationHms(dev.remainingSeconds)})",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ApexNeonGreen,
+                        color = Color.Black,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -2442,19 +2522,19 @@ private fun AdminDeviceManagementSection(
                     Text(
                         text = "Bound Date: ${AdminConfig.formatShortDate(dev.boundAtMillis)}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ApexTextSecondary
+                        color = Color.Black
                     )
                     Text(
                         text = "Last Active: ${AdminConfig.formatShortDate(dev.lastSeenMillis)}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ApexTextSecondary
+                        color = Color.Black
                     )
                 }
 
                 Text(
                     text = "Service: ${dev.deploymentStatus} • Connection: ${dev.shizukuStatus} • Cleanup: ${dev.cleanupStatus}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = ApexTextMuted
+                    color = Color.Black
                 )
 
                 Row(
@@ -2463,20 +2543,25 @@ private fun AdminDeviceManagementSection(
                 ) {
                     OutlinedButton(
                         onClick = { viewModel.setAdminDeviceRemoteLock(dev.deviceId, !dev.isLocked) },
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = Color.Black
+                        ),
+                        border = BorderStroke(1.dp, if (dev.isLocked) Color.Black else ApexCoralError),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(
                             imageVector = if (dev.isLocked) Icons.Default.LockOpen else Icons.Default.Lock,
                             contentDescription = null,
-                            tint = if (dev.isLocked) ApexNeonGreen else ApexCoralError,
+                            tint = Color.Black,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = if (dev.isLocked) "Unblock" else "Block Dev",
                             fontSize = 11.sp,
-                            color = if (dev.isLocked) ApexNeonGreen else ApexCoralError
+                            color = Color.Black
                         )
                     }
 
@@ -2484,13 +2569,18 @@ private fun AdminDeviceManagementSection(
                         onClick = {
                             viewModel.setAdminDeviceDeploymentAllowed(dev.deviceId, !dev.deploymentEnabled)
                         },
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = Color.Black
+                        ),
+                        border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.6f)),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(
                             text = if (dev.deploymentEnabled) "Revoke Auth" else "Verify Dev",
                             fontSize = 11.sp,
-                            color = ApexCyanAccent
+                            color = Color.Black
                         )
                     }
 
@@ -2498,13 +2588,18 @@ private fun AdminDeviceManagementSection(
                         onClick = {
                             pendingUnbindDevice = dev.deviceId to dev.licenseId
                         },
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = Color.Black
+                        ),
+                        border = BorderStroke(1.dp, Color.Black.copy(alpha = 0.6f)),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(
                             text = "Reset Bind",
                             fontSize = 11.sp,
-                            color = ApexAmberWarning
+                            color = Color.Black
                         )
                     }
                 }
@@ -2550,9 +2645,9 @@ private fun AdminAppManagementSection(
     if (confirmEmergencyWipe) {
         AlertDialog(
             onDismissRequest = { confirmEmergencyWipe = false },
-            containerColor = ApexSurfaceCard,
+            containerColor = ApexLightFrostedSurface,
             titleContentColor = ApexCoralError,
-            textContentColor = ApexTextPrimary,
+            textContentColor = Color.Black,
             icon = {
                 Icon(
                     imageVector = Icons.Default.DeleteForever,
@@ -2561,13 +2656,16 @@ private fun AdminAppManagementSection(
                 )
             },
             title = {
-                Text("Confirm Emergency Global Wipe", fontWeight = FontWeight.ExtraBold)
+                Text("Confirm Emergency Global Wipe", color = ApexCoralError, fontWeight = FontWeight.ExtraBold)
             },
             text = {
-                Text("This will immediately wipe managed data across all connected devices and lock the application with the Telegram redirect screen.")
+                Text(
+                    "This will immediately wipe managed data across all connected devices and lock the application with the Telegram redirect screen.",
+                    color = Color.Black
+                )
             },
             confirmButton = {
-                Button(
+                OutlinedButton(
                     onClick = {
                         confirmEmergencyWipe = false
                         viewModel.triggerAdminGlobalWipe(
@@ -2577,34 +2675,52 @@ private fun AdminAppManagementSection(
                             telegramButtonText = buttonText
                         )
                     },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = ApexCoralError,
-                        contentColor = Color.White
-                    )
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color.Transparent,
+                        contentColor = Color.Black
+                    ),
+                    border = BorderStroke(1.5.dp, ApexCoralError)
                 ) {
-                    Text("Execute Global Wipe", fontWeight = FontWeight.Bold)
+                    Text("Execute Global Wipe", color = Color.Black, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { confirmEmergencyWipe = false }) {
-                    Text("Cancel", color = ApexTextSecondary)
+                    Text("Cancel", color = Color.Black)
                 }
             }
         )
     }
 
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = Color.Black,
+        unfocusedBorderColor = Color.Black.copy(alpha = 0.45f),
+        focusedLabelColor = Color.Black,
+        unfocusedLabelColor = Color.Black,
+        focusedTextColor = Color.Black,
+        unfocusedTextColor = Color.Black,
+        focusedContainerColor = Color.Transparent,
+        unfocusedContainerColor = Color.Transparent
+    )
+    val switchColors = SwitchDefaults.colors(
+        checkedThumbColor = Color.White,
+        checkedTrackColor = ApexNeonGreen,
+        uncheckedTrackColor = Color.Black.copy(alpha = 0.14f)
+    )
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             text = "4. APP MANAGEMENT & SERVICE CONTROLS",
             style = MaterialTheme.typography.titleSmall,
-            color = ApexNeonGreen,
+            color = Color.Black,
             fontWeight = FontWeight.ExtraBold
         )
 
         OutlinedTextField(
             value = serverUrl,
             onValueChange = { serverUrl = it },
-            label = { Text("Authorized Configuration Server URL") },
+            label = { Text("Authorized Configuration Server URL", color = Color.Black) },
+            colors = fieldColors,
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -2613,7 +2729,8 @@ private fun AdminAppManagementSection(
         OutlinedTextField(
             value = destinationPath,
             onValueChange = { destinationPath = it },
-            label = { Text("Authorized Destination Path") },
+            label = { Text("Authorized Destination Path", color = Color.Black) },
+            colors = fieldColors,
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -2624,25 +2741,28 @@ private fun AdminAppManagementSection(
             OutlinedTextField(
                 value = configVersion,
                 onValueChange = { configVersion = it.filter { ch -> ch.isDigit() } },
-                label = { Text("Config Version") },
+                label = { Text("Config Version", color = Color.Black) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                colors = fieldColors,
                 modifier = Modifier.weight(1f)
             )
             OutlinedTextField(
                 value = minAppVer,
                 onValueChange = { minAppVer = it.filter { ch -> ch.isDigit() } },
-                label = { Text("Min App Ver") },
+                label = { Text("Min App Ver", color = Color.Black) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                colors = fieldColors,
                 modifier = Modifier.weight(1f)
             )
             OutlinedTextField(
                 value = latestAppVer,
                 onValueChange = { latestAppVer = it.filter { ch -> ch.isDigit() } },
-                label = { Text("Latest Ver") },
+                label = { Text("Latest Ver", color = Color.Black) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                colors = fieldColors,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -2650,7 +2770,8 @@ private fun AdminAppManagementSection(
         OutlinedTextField(
             value = updateDesc,
             onValueChange = { updateDesc = it },
-            label = { Text("Update / Maintenance Notice") },
+            label = { Text("Update / Maintenance Notice", color = Color.Black) },
+            colors = fieldColors,
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -2659,8 +2780,8 @@ private fun AdminAppManagementSection(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Enable Global Service & Deployment", color = ApexTextPrimary)
-            Switch(checked = deploymentEnabled, onCheckedChange = { deploymentEnabled = it })
+            Text("Enable Global Service & Deployment", color = Color.Black)
+            Switch(checked = deploymentEnabled, onCheckedChange = { deploymentEnabled = it }, colors = switchColors)
         }
 
         Row(
@@ -2668,8 +2789,8 @@ private fun AdminAppManagementSection(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Enable Floating Overlay Control", color = ApexTextPrimary)
-            Switch(checked = overlayEnabled, onCheckedChange = { overlayEnabled = it })
+            Text("Enable Floating Overlay Control", color = Color.Black)
+            Switch(checked = overlayEnabled, onCheckedChange = { overlayEnabled = it }, colors = switchColors)
         }
 
         Row(
@@ -2677,8 +2798,8 @@ private fun AdminAppManagementSection(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Auto-Cleanup Managed Data on Expiry / STOP", color = ApexTextPrimary)
-            Switch(checked = autoDeleteEnabled, onCheckedChange = { autoDeleteEnabled = it })
+            Text("Auto-Cleanup Managed Data on Expiry / STOP", color = Color.Black)
+            Switch(checked = autoDeleteEnabled, onCheckedChange = { autoDeleteEnabled = it }, colors = switchColors)
         }
 
         Row(
@@ -2686,11 +2807,11 @@ private fun AdminAppManagementSection(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Enable Maintenance Mode", color = ApexTextPrimary)
-            Switch(checked = maintenanceMode, onCheckedChange = { maintenanceMode = it })
+            Text("Enable Maintenance Mode", color = Color.Black)
+            Switch(checked = maintenanceMode, onCheckedChange = { maintenanceMode = it }, colors = switchColors)
         }
 
-        Button(
+        OutlinedButton(
             onClick = {
                 val nextVer = (configVersion.toLongOrNull() ?: cfg.configVersion).coerceAtLeast(1L)
                 viewModel.saveAdminGlobalAppConfig(
@@ -2709,21 +2830,22 @@ private fun AdminAppManagementSection(
                 )
             },
             enabled = !isBusy,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = ApexNeonGreen,
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = Color.Transparent,
                 contentColor = Color.Black
             ),
+            border = BorderStroke(1.5.dp, Color.Black),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(50.dp)
                 .testTag("save_global_config_button")
         ) {
-            Icon(imageVector = Icons.Default.Save, contentDescription = null)
+            Icon(imageVector = Icons.Default.Save, contentDescription = null, tint = Color.Black)
             Spacer(modifier = Modifier.width(8.dp))
-            Text("SAVE APP & SERVICE CONFIGURATION", fontWeight = FontWeight.ExtraBold)
+            Text("SAVE APP & SERVICE CONFIGURATION", color = Color.Black, fontWeight = FontWeight.ExtraBold)
         }
 
-        HorizontalDivider(color = ApexBorderSubtle)
+        HorizontalDivider(color = Color.Black.copy(alpha = 0.25f))
 
         Text(
             text = "FIREBASE APP LOCK & TELEGRAM REDIRECT",
@@ -2735,8 +2857,9 @@ private fun AdminAppManagementSection(
         OutlinedTextField(
             value = telegramUrl,
             onValueChange = { telegramUrl = it },
-            label = { Text("Telegram Channel Link") },
+            label = { Text("Telegram Channel Link", color = Color.Black) },
             singleLine = true,
+            colors = fieldColors,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("admin_telegram_url_input")
@@ -2746,7 +2869,7 @@ private fun AdminAppManagementSection(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Button(
+            OutlinedButton(
                 onClick = {
                     viewModel.triggerAdminGlobalWipe(
                         lockTitle = lockTitle,
@@ -2756,21 +2879,22 @@ private fun AdminAppManagementSection(
                     )
                 },
                 enabled = !isBusy,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = ApexCoralError,
-                    contentColor = Color.White
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = Color.Transparent,
+                    contentColor = Color.Black
                 ),
+                border = BorderStroke(1.5.dp, ApexCoralError),
                 modifier = Modifier
                     .weight(1f)
                     .height(50.dp)
                     .testTag("trigger_global_wipe_button")
             ) {
-                Icon(imageVector = Icons.Default.Lock, contentDescription = null)
+                Icon(imageVector = Icons.Default.Lock, contentDescription = null, tint = Color.Black)
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("LOCK APP", fontWeight = FontWeight.ExtraBold)
+                Text("LOCK APP", color = Color.Black, fontWeight = FontWeight.ExtraBold)
             }
 
-            Button(
+            OutlinedButton(
                 onClick = {
                     viewModel.triggerAdminUnlockApp(
                         telegramUrl = telegramUrl,
@@ -2780,18 +2904,19 @@ private fun AdminAppManagementSection(
                     )
                 },
                 enabled = !isBusy,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = ApexNeonGreen,
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = Color.Transparent,
                     contentColor = Color.Black
                 ),
+                border = BorderStroke(1.5.dp, Color.Black),
                 modifier = Modifier
                     .weight(1f)
                     .height(50.dp)
                     .testTag("restore_unlock_app_button")
             ) {
-                Icon(imageVector = Icons.Default.LockOpen, contentDescription = null)
+                Icon(imageVector = Icons.Default.LockOpen, contentDescription = null, tint = Color.Black)
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("UNLOCK APP", fontWeight = FontWeight.ExtraBold)
+                Text("UNLOCK APP", color = Color.Black, fontWeight = FontWeight.ExtraBold)
             }
         }
     }
@@ -2825,42 +2950,43 @@ private fun AdminFirebaseManagementSection(
             Text(
                 text = "5. FIREBASE & BACKEND DIAGNOSTICS",
                 style = MaterialTheme.typography.titleSmall,
-                color = ApexCyanAccent,
+                color = Color.Black,
                 fontWeight = FontWeight.ExtraBold
             )
             Text(
                 text = if (diag.isInitialized) "ONLINE" else "DISCONNECTED",
                 style = MaterialTheme.typography.labelSmall,
-                color = if (diag.isInitialized) ApexNeonGreen else ApexCoralError,
+                color = if (diag.isInitialized) Color.Black else ApexCoralError,
                 fontWeight = FontWeight.Bold
             )
         }
 
         // Action: Run diagnostics button
-        Button(
+        OutlinedButton(
             onClick = { viewModel.runFirebaseDiagnostics() },
             enabled = !isBusy,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = ApexCyanAccent,
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = Color.Transparent,
                 contentColor = Color.Black
             ),
+            border = BorderStroke(1.5.dp, Color.Black),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
                 .testTag("run_firebase_diagnostics_button")
         ) {
-            Icon(imageVector = Icons.Default.Refresh, contentDescription = null)
+            Icon(imageVector = Icons.Default.Refresh, contentDescription = null, tint = Color.Black)
             Spacer(modifier = Modifier.width(8.dp))
-            Text("RUN COMPREHENSIVE DIAGNOSTICS NOW", fontWeight = FontWeight.ExtraBold)
+            Text("RUN COMPREHENSIVE DIAGNOSTICS NOW", color = Color.Black, fontWeight = FontWeight.ExtraBold)
         }
 
         // Section 1: Firebase Project & Initialization Card
         Surface(
-            color = ApexElevatedCard,
+            color = Color.Transparent,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, ApexBorderSubtle, RoundedCornerShape(14.dp))
+                .border(1.dp, Color.Black.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
         ) {
             Column(
                 modifier = Modifier.padding(14.dp),
@@ -2869,50 +2995,50 @@ private fun AdminFirebaseManagementSection(
                 Text(
                     text = "FIREBASE INFRASTRUCTURE & PROJECT",
                     style = MaterialTheme.typography.labelMedium,
-                    color = ApexCyanAccent,
+                    color = Color.Black,
                     fontWeight = FontWeight.Bold
                 )
-                HorizontalDivider(color = ApexBorderSubtle)
+                HorizontalDivider(color = Color.Black.copy(alpha = 0.25f))
                 FirebaseStatusRow(
                     label = "Firebase Initialization",
                     value = if (diag.isInitialized) "INITIALIZED (READY)" else "NOT INITIALIZED",
-                    valueColor = if (diag.isInitialized) ApexNeonGreen else ApexCoralError
+                    valueColor = if (diag.isInitialized) Color.Black else ApexCoralError
                 )
                 FirebaseStatusRow(
                     label = "Project ID",
                     value = diag.projectId,
-                    valueColor = ApexTextPrimary
+                    valueColor = Color.Black
                 )
                 FirebaseStatusRow(
                     label = "Database ID",
                     value = diag.databaseId,
-                    valueColor = ApexTextPrimary
+                    valueColor = Color.Black
                 )
                 FirebaseStatusRow(
                     label = "Firestore Connection",
                     value = if (isCloudOnline) "CONNECTED (REAL-TIME)" else "RECONNECTING...",
-                    valueColor = if (isCloudOnline) ApexNeonGreen else ApexAmberWarning
+                    valueColor = Color.Black
                 )
                 FirebaseStatusRow(
                     label = "Package Name Validation",
                     value = diag.packageNameValidation,
-                    valueColor = ApexNeonGreen
+                    valueColor = Color.Black
                 )
                 FirebaseStatusRow(
                     label = "Active Data Records",
                     value = "${allKeys.size} Keys • ${allDevices.size} Managed Devices",
-                    valueColor = ApexCyanAccent
+                    valueColor = Color.Black
                 )
             }
         }
 
         // Section 2: Firebase Authentication & Admin Authorization Card
         Surface(
-            color = ApexElevatedCard,
+            color = Color.Transparent,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, ApexBorderSubtle, RoundedCornerShape(14.dp))
+                .border(1.dp, Color.Black.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
         ) {
             Column(
                 modifier = Modifier.padding(14.dp),
@@ -2921,39 +3047,39 @@ private fun AdminFirebaseManagementSection(
                 Text(
                     text = "FIREBASE AUTHENTICATION & AUTHORIZATION",
                     style = MaterialTheme.typography.labelMedium,
-                    color = ApexCyanAccent,
+                    color = Color.Black,
                     fontWeight = FontWeight.Bold
                 )
-                HorizontalDivider(color = ApexBorderSubtle)
+                HorizontalDivider(color = Color.Black.copy(alpha = 0.25f))
                 FirebaseStatusRow(
                     label = "Authentication Status",
                     value = diag.authStatus,
-                    valueColor = if (diag.isUserSignedIn) ApexNeonGreen else ApexAmberWarning
+                    valueColor = Color.Black
                 )
                 FirebaseStatusRow(
                     label = "Authenticated UID",
                     value = diag.authenticatedUid.take(24),
-                    valueColor = ApexTextPrimary
+                    valueColor = Color.Black
                 )
                 FirebaseStatusRow(
                     label = "Auth Provider",
                     value = diag.authProvider,
-                    valueColor = ApexTextSecondary
+                    valueColor = Color.Black
                 )
                 FirebaseStatusRow(
                     label = "Admin Authorization",
                     value = if (diag.isAdminAuthorized) "AUTHORIZED ADMIN" else "CLIENT DEVICE",
-                    valueColor = if (diag.isAdminAuthorized) ApexNeonGreen else ApexTextSecondary
+                    valueColor = Color.Black
                 )
                 FirebaseStatusRow(
                     label = "Admin Role Claim",
                     value = diag.adminRoleLabel,
-                    valueColor = if (diag.isAdminAuthorized) ApexNeonGreen else ApexAmberWarning
+                    valueColor = Color.Black
                 )
                 FirebaseStatusRow(
-                    label = "Local Master Admin Key",
-                    value = if (!verifiedAdminKey.isNullOrBlank()) "VERIFIED & UNLOCKED" else "LOCKED",
-                    valueColor = if (!verifiedAdminKey.isNullOrBlank()) ApexNeonGreen else ApexCoralError
+                    label = "Authorized Admin Gmail",
+                    value = if (!verifiedAdminKey.isNullOrBlank()) AdminConfig.AUTHORIZED_ADMIN_EMAIL else "LOCKED",
+                    valueColor = if (!verifiedAdminKey.isNullOrBlank()) Color.Black else ApexCoralError
                 )
 
                 Row(
@@ -2965,20 +3091,30 @@ private fun AdminFirebaseManagementSection(
                     OutlinedButton(
                         onClick = { viewModel.refreshAuthToken() },
                         enabled = !isBusy,
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = Color.Black
+                        ),
+                        border = BorderStroke(1.dp, Color.Black),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(imageVector = Icons.Default.Refresh, contentDescription = null, tint = ApexCyanAccent)
+                        Icon(imageVector = Icons.Default.Refresh, contentDescription = null, tint = Color.Black)
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("REFRESH TOKEN", fontSize = 11.sp, color = ApexCyanAccent, fontWeight = FontWeight.Bold)
+                        Text("REFRESH TOKEN", fontSize = 11.sp, color = Color.Black, fontWeight = FontWeight.Bold)
                     }
                     OutlinedButton(
                         onClick = { viewModel.signOutAuth() },
                         enabled = !isBusy,
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = Color.Black
+                        ),
+                        border = BorderStroke(1.dp, Color.Black),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(imageVector = Icons.Default.Clear, contentDescription = null, tint = ApexAmberWarning)
+                        Icon(imageVector = Icons.Default.Clear, contentDescription = null, tint = Color.Black)
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("SIGN OUT", fontSize = 11.sp, color = ApexAmberWarning, fontWeight = FontWeight.Bold)
+                        Text("SIGN OUT", fontSize = 11.sp, color = Color.Black, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -2986,11 +3122,11 @@ private fun AdminFirebaseManagementSection(
 
         // Section 3: SHA-1 Registration Status & OAuth Analysis Card
         Surface(
-            color = ApexElevatedCard,
+            color = Color.Transparent,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, ApexBorderSubtle, RoundedCornerShape(14.dp))
+                .border(1.dp, Color.Black.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
         ) {
             Column(
                 modifier = Modifier.padding(14.dp),
@@ -2999,34 +3135,34 @@ private fun AdminFirebaseManagementSection(
                 Text(
                     text = "CERTIFICATE & SHA-1 REGISTRATION STATUS",
                     style = MaterialTheme.typography.labelMedium,
-                    color = ApexCyanAccent,
+                    color = Color.Black,
                     fontWeight = FontWeight.Bold
                 )
-                HorizontalDivider(color = ApexBorderSubtle)
+                HorizontalDivider(color = Color.Black.copy(alpha = 0.25f))
                 FirebaseStatusRow(
                     label = "Signing Certificate",
                     value = diag.certificateType,
-                    valueColor = ApexTextPrimary
+                    valueColor = Color.Black
                 )
                 FirebaseStatusRow(
                     label = "SHA-1 Fingerprint",
                     value = diag.sha1Fingerprint,
-                    valueColor = ApexTextPrimary
+                    valueColor = Color.Black
                 )
                 FirebaseStatusRow(
                     label = "SHA-256 Fingerprint",
                     value = diag.sha256Fingerprint.take(28) + "...",
-                    valueColor = ApexTextSecondary
+                    valueColor = Color.Black
                 )
                 FirebaseStatusRow(
                     label = "Collision Status",
                     value = diag.sha1CollisionStatus,
-                    valueColor = ApexNeonGreen
+                    valueColor = Color.Black
                 )
                 Text(
                     text = diag.sha1Details,
                     style = MaterialTheme.typography.bodySmall,
-                    color = ApexTextSecondary,
+                    color = Color.Black,
                     fontSize = 11.sp,
                     lineHeight = 16.sp
                 )
@@ -3035,11 +3171,11 @@ private fun AdminFirebaseManagementSection(
 
         // Section 4: Collection Access Test (All 7 Collections)
         Surface(
-            color = ApexElevatedCard,
+            color = Color.Transparent,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, ApexBorderSubtle, RoundedCornerShape(14.dp))
+                .border(1.dp, Color.Black.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
         ) {
             Column(
                 modifier = Modifier.padding(14.dp),
@@ -3053,23 +3189,23 @@ private fun AdminFirebaseManagementSection(
                     Text(
                         text = "COLLECTION ACCESS TESTS (9 COLLECTIONS)",
                         style = MaterialTheme.typography.labelMedium,
-                        color = ApexCyanAccent,
+                        color = Color.Black,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "${diag.collectionResults.size}/9 Tested",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (diag.collectionResults.isNotEmpty()) ApexNeonGreen else ApexTextSecondary,
+                        color = Color.Black,
                         fontWeight = FontWeight.Bold
                     )
                 }
-                HorizontalDivider(color = ApexBorderSubtle)
+                HorizontalDivider(color = Color.Black.copy(alpha = 0.25f))
 
                 if (diag.collectionResults.isEmpty()) {
                     Text(
                         text = "Testing 9 collections in background... Tap RUN COMPREHENSIVE DIAGNOSTICS to refresh immediately.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = ApexTextSecondary
+                        color = Color.Black
                     )
                 } else {
                     diag.collectionResults.forEach { col ->
@@ -3081,31 +3217,37 @@ private fun AdminFirebaseManagementSection(
 
         AdminEncryptionStatusCard(viewModel = viewModel)
 
-        Button(
+        OutlinedButton(
             onClick = { viewModel.refreshFirebaseConnectionStatus() },
             enabled = !isBusy,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = ApexCyanAccent,
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = Color.Transparent,
                 contentColor = Color.Black
             ),
+            border = BorderStroke(1.5.dp, Color.Black),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
                 .testTag("firebase_sync_now_button")
         ) {
-            Icon(imageVector = Icons.Default.CloudDone, contentDescription = null)
+            Icon(imageVector = Icons.Default.CloudDone, contentDescription = null, tint = Color.Black)
             Spacer(modifier = Modifier.width(8.dp))
-            Text("SYNC FIREBASE & TELEMETRY NOW", fontWeight = FontWeight.ExtraBold)
+            Text("SYNC FIREBASE & TELEMETRY NOW", color = Color.Black, fontWeight = FontWeight.ExtraBold)
         }
 
         OutlinedButton(
             onClick = { viewModel.regenerateLocalConfigNow() },
             enabled = !isBusy,
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = Color.Transparent,
+                contentColor = Color.Black
+            ),
+            border = BorderStroke(1.dp, Color.Black),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Icon(imageVector = Icons.Default.Refresh, contentDescription = null, tint = ApexNeonGreen)
+            Icon(imageVector = Icons.Default.Refresh, contentDescription = null, tint = Color.Black)
             Spacer(modifier = Modifier.width(8.dp))
-            Text("RE-ENCRYPT & VERIFY LOCAL VAULT", color = ApexNeonGreen, fontWeight = FontWeight.Bold)
+            Text("RE-ENCRYPT & VERIFY LOCAL VAULT", color = Color.Black, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -3113,11 +3255,11 @@ private fun AdminFirebaseManagementSection(
 @Composable
 private fun CollectionDiagnosticItemCard(col: CollectionDiagnosticResult) {
     Surface(
-        color = ApexSurfaceCard,
+        color = Color.Transparent,
         shape = RoundedCornerShape(10.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, ApexBorderSubtle, RoundedCornerShape(10.dp))
+            .border(1.dp, Color.Black.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
     ) {
         Column(
             modifier = Modifier.padding(10.dp),
@@ -3131,35 +3273,35 @@ private fun CollectionDiagnosticItemCard(col: CollectionDiagnosticResult) {
                 Text(
                     text = col.collectionName,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = ApexCyanAccent,
+                    color = Color.Black,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = col.connectionStatus,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (col.connectionStatus == "ONLINE") ApexNeonGreen else ApexCoralError,
+                    color = if (col.connectionStatus == "ONLINE") Color.Black else ApexCoralError,
                     fontWeight = FontWeight.Bold
                 )
             }
             FirebaseStatusRow(
                 label = "Read Test",
                 value = col.readStatus,
-                valueColor = if (col.readStatus.startsWith("SUCCESS")) ApexNeonGreen else if (col.readStatus.startsWith("PROTECTED")) ApexAmberWarning else ApexCoralError
+                valueColor = Color.Black
             )
             FirebaseStatusRow(
                 label = "Write Test",
                 value = col.writeStatus,
-                valueColor = if (col.writeStatus.startsWith("SUCCESS") || col.writeStatus.startsWith("AUTHORIZED")) ApexNeonGreen else if (col.writeStatus.startsWith("PROTECTED")) ApexAmberWarning else ApexCoralError
+                valueColor = Color.Black
             )
             FirebaseStatusRow(
                 label = "Status / Code",
                 value = col.errorCode,
-                valueColor = if (col.errorCode.startsWith("200")) ApexNeonGreen else ApexAmberWarning
+                valueColor = Color.Black
             )
             Text(
                 text = col.errorDescription,
                 style = MaterialTheme.typography.labelSmall,
-                color = ApexTextSecondary,
+                color = Color.Black,
                 fontSize = 10.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -3182,12 +3324,12 @@ private fun FirebaseStatusRow(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = ApexTextSecondary
+            color = Color.Black
         )
         Text(
             text = value,
             style = MaterialTheme.typography.labelSmall,
-            color = valueColor,
+            color = if (valueColor == ApexCoralError) ApexCoralError else Color.Black,
             fontWeight = FontWeight.Bold
         )
     }
@@ -3232,7 +3374,7 @@ private fun AdminActivityLogsSection(
         Text(
             text = "6. ACTIVITY & DIAGNOSTIC LOGS (${filteredCloudLogs.size})",
             style = MaterialTheme.typography.titleSmall,
-            color = ApexCyanAccent,
+            color = Color.Black,
             fontWeight = FontWeight.ExtraBold
         )
 
@@ -3244,12 +3386,18 @@ private fun AdminActivityLogsSection(
                 FilterChip(
                     selected = filterMode == mode,
                     onClick = { filterMode = mode },
-                    label = { Text(mode, fontSize = 11.sp) },
+                    label = { Text(mode, color = Color.Black, fontSize = 11.sp) },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = ApexCyanAccent,
+                        selectedContainerColor = Color.Black.copy(alpha = 0.14f),
                         selectedLabelColor = Color.Black,
-                        containerColor = ApexObsidianBg,
-                        labelColor = ApexTextPrimary
+                        containerColor = Color.Transparent,
+                        labelColor = Color.Black
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = filterMode == mode,
+                        borderColor = Color.Black.copy(alpha = 0.45f),
+                        selectedBorderColor = Color.Black
                     )
                 )
             }
@@ -3259,7 +3407,7 @@ private fun AdminActivityLogsSection(
             Text(
                 text = "No activity logs recorded for the selected filter.",
                 style = MaterialTheme.typography.bodySmall,
-                color = ApexTextMuted
+                color = Color.Black
             )
         } else {
             filteredCloudLogs.take(25).forEach { log ->
@@ -3269,8 +3417,8 @@ private fun AdminActivityLogsSection(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(ApexObsidianBg)
-                        .border(1.dp, ApexBorderSubtle, RoundedCornerShape(10.dp))
+                        .background(Color.Transparent)
+                        .border(1.dp, Color.Black.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
                         .padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
@@ -3281,19 +3429,19 @@ private fun AdminActivityLogsSection(
                         Text(
                             text = "[${log.operation}] ${log.status}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isErr) ApexCoralError else ApexNeonGreen,
+                            color = if (isErr) ApexCoralError else Color.Black,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = AdminConfig.formatTimestampDate(log.timestampMillis),
                             style = MaterialTheme.typography.labelSmall,
-                            color = ApexTextMuted
+                            color = Color.Black
                         )
                     }
                     Text(
                         text = "Device: ${log.deviceId.take(14)} • Key: ${log.licenseId.ifBlank { "—" }}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ApexCyanAccent
+                        color = Color.Black
                     )
                     if (log.errorMessage.isNotBlank()) {
                         Text(

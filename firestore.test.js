@@ -153,3 +153,61 @@ test("device_presence heartbeats succeed without PERMISSION_DENIED", async () =>
     }, { merge: true })
   );
 });
+
+test("Google Admin sekhardebnathraj@gmail.com is authorized and other Gmail accounts are denied", async () => {
+  const adminDb = testEnv.authenticatedContext("google-admin-uid", {
+    email: "sekhardebnathraj@gmail.com",
+    email_verified: true,
+  }).firestore();
+  const otherDb = testEnv.authenticatedContext("other-google-uid", {
+    email: "other@gmail.com",
+    email_verified: true,
+  }).firestore();
+
+  // Authorized admin can write app_control and admin_config without any key hash
+  await assertSucceeds(
+    adminDb.collection("app_control").doc("global_state").set({
+      isWipedAndLocked: false,
+      wipeCommandVersion: 2,
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("admin_config").doc("master_key").set({
+      boundDeviceId: "dev-google-admin",
+      updatedAt: new Date(),
+    })
+  );
+
+  // Create a UID request as unauthenticated user and verify only sekhardebnathraj@gmail.com can approve it
+  const reqRefAdmin = adminDb.collection("uidRequests").doc("REQ-GOOGLE-1");
+  const reqRefOther = otherDb.collection("uidRequests").doc("REQ-GOOGLE-1");
+  await assertSucceeds(
+    reqRefOther.set({
+      requestId: "REQ-GOOGLE-1",
+      uid: "12345678",
+      deviceId: "dev-user",
+      status: "PENDING",
+    })
+  );
+
+  // Other Gmail cannot update app_control, admin_config, or uidRequests status
+  await assertFails(
+    otherDb.collection("app_control").doc("global_state").set({
+      isWipedAndLocked: true,
+    })
+  );
+  await assertFails(
+    otherDb.collection("admin_config").doc("master_key").set({
+      boundDeviceId: "dev-attacker",
+    })
+  );
+  await assertFails(
+    reqRefOther.set({ status: "COMPLETED" }, { merge: true })
+  );
+
+  // Authorized Google Admin can update uidRequests status
+  await assertSucceeds(
+    reqRefAdmin.set({ status: "COMPLETED" }, { merge: true })
+  );
+});
+

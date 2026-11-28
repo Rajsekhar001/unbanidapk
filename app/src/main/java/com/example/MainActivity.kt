@@ -8,62 +8,62 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.credentials.CredentialManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.cloud.AdminConfig
-import com.example.cloud.GoogleAuthHelper
-import com.example.data.MainNavTab
+import com.example.data.ShizukuConnectionState
 import com.example.ui.ApexAppFooter
+import com.example.ui.ApexAudioCueManager
 import com.example.ui.ApexBackgroundVideoLayer
-import com.example.ui.ApexBottomNavigationBar
 import com.example.ui.ApexConfirmationDialog
-import com.example.ui.ApexFullScreenTerminalConsole
 import com.example.ui.ApexLicenseActivationScreen
 import com.example.ui.ApexLicenseExpiredScreen
-import com.example.ui.ApexNavigationRail
+import com.example.ui.ApexLoginSongPlayer
 import com.example.ui.ApexViewModel
+import com.example.ui.ApexVoiceCue
 import com.example.ui.DeviceRemoteLockedOrMaintenanceScreen
-import com.example.ui.RequestsTab
-import com.example.ui.SettingsTab
 import com.example.ui.ShizukuSetupReadmeSheet
-import com.example.ui.ShizukuTab
 import com.example.ui.VipDashboardTab
 import com.example.ui.WipedTelegramLockScreen
-import com.example.ui.theme.ApexMainBg
 import com.example.ui.theme.MyApplicationTheme
 
 class MainActivity : ComponentActivity() {
@@ -84,25 +84,16 @@ fun ApexIdUnbanScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val authScope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
-
-    LaunchedEffect(Unit) {
-        GoogleAuthHelper.attemptAutoSignIn(
-            context = context,
-            credentialManager = credentialManager,
-            onAuthSuccess = { viewModel.onAppForeground() },
-            onUnauthenticated = {},
-            scope = authScope
-        )
-    }
 
     val fullLogoutAction: () -> Unit = {
-        GoogleAuthHelper.signOutGoogleAuth(
-            credentialManager = credentialManager,
-            scope = authScope
-        )
         viewModel.logoutUserLicenseSession()
+    }
+
+    val openSecretAdminActivity: () -> Unit = {
+        try {
+            context.startActivity(Intent(context, AdminPanelActivity::class.java))
+        } catch (_: Throwable) {
+        }
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -128,6 +119,9 @@ fun ApexIdUnbanScreen(
     }
 
     val shizukuState by viewModel.shizukuState.collectAsStateWithLifecycle()
+    val isRootModeActive by viewModel.isRootModeActive.collectAsStateWithLifecycle()
+    val shizukuPermissionDeniedEvent by viewModel.shizukuPermissionDeniedEvent.collectAsStateWithLifecycle()
+    val isOverlayPermissionGranted by viewModel.isOverlayPermissionGranted.collectAsStateWithLifecycle()
     val isOverlayServiceRunning by viewModel.isOverlayServiceRunning.collectAsStateWithLifecycle()
     val overlayDisplayMode by viewModel.overlayDisplayMode.collectAsStateWithLifecycle()
     val shouldExitApp by viewModel.shouldExitApp.collectAsStateWithLifecycle()
@@ -144,7 +138,17 @@ fun ApexIdUnbanScreen(
     val cleanupStatus by viewModel.cleanupStatus.collectAsStateWithLifecycle()
     val cleanupLastError by viewModel.cleanupLastError.collectAsStateWithLifecycle()
     val isIntegrityVerified by viewModel.isIntegrityVerified.collectAsStateWithLifecycle()
-    val selectedMainTab by viewModel.selectedMainTab.collectAsStateWithLifecycle()
+    val voiceCueEvent by viewModel.voiceCueEvent.collectAsStateWithLifecycle()
+
+    LaunchedEffect(voiceCueEvent) {
+        voiceCueEvent?.let { (_, cue) ->
+            ApexAudioCueManager.playVoiceCue(
+                context = context,
+                cue = cue,
+                ensureBgSongAtLowVolume = (cue == ApexVoiceCue.WRONG_KEY || cue == ApexVoiceCue.WELCOME)
+            )
+        }
+    }
 
     LaunchedEffect(shouldExitApp) {
         if (shouldExitApp) {
@@ -160,9 +164,7 @@ fun ApexIdUnbanScreen(
     }
 
     val isOperationInProgress by viewModel.isOperationInProgress.collectAsStateWithLifecycle()
-    val operationProgressText by viewModel.operationProgressText.collectAsStateWithLifecycle()
     val pendingConfirmation by viewModel.pendingConfirmation.collectAsStateWithLifecycle()
-    val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
     val isSetupGuideVisible by viewModel.isSetupGuideVisible.collectAsStateWithLifecycle()
 
     val appControlState by viewModel.appControlState.collectAsStateWithLifecycle()
@@ -170,29 +172,42 @@ fun ApexIdUnbanScreen(
     val lastWipedFilesCount by viewModel.lastWipedFilesCount.collectAsStateWithLifecycle()
 
     val enteredGameUid by viewModel.enteredGameUid.collectAsStateWithLifecycle()
-    val validatedGameUid by viewModel.validatedGameUid.collectAsStateWithLifecycle()
     val uidValidationError by viewModel.uidValidationError.collectAsStateWithLifecycle()
     val uidSubmissionMessage by viewModel.uidSubmissionMessage.collectAsStateWithLifecycle()
     val uidRequestsForDevice by viewModel.uidRequestsForDevice.collectAsStateWithLifecycle()
     val countdownSecondsRemaining by viewModel.countdownSecondsRemaining.collectAsStateWithLifecycle()
-    val processingSecondsRemaining by viewModel.processingSecondsRemaining.collectAsStateWithLifecycle()
-    val redAlertSecondsRemaining by viewModel.redAlertSecondsRemaining.collectAsStateWithLifecycle()
-    val generatedSimulationCode by viewModel.generatedSimulationCode.collectAsStateWithLifecycle()
-    val terminalSessionStatus by viewModel.terminalSessionStatus.collectAsStateWithLifecycle()
-    val terminalLogLines by viewModel.terminalLogLines.collectAsStateWithLifecycle()
-    val selectedSourceFile by viewModel.selectedSourceFile.collectAsStateWithLifecycle()
-    val destinationPath by viewModel.destinationPath.collectAsStateWithLifecycle()
-    val validationState by viewModel.validationState.collectAsStateWithLifecycle()
-    val encryptionStatus by viewModel.encryptionSecurityStatus.collectAsStateWithLifecycle()
-    val managedDeployment by viewModel.managedDeployment.collectAsStateWithLifecycle()
-    val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val operationHistory by viewModel.operationHistory.collectAsStateWithLifecycle()
     val githubSyncStatus by viewModel.githubSyncStatus.collectAsStateWithLifecycle()
+    val shouldPlayLoginSong by viewModel.shouldPlayLoginSong.collectAsStateWithLifecycle()
+    val loginSongTriggerCount by viewModel.loginSongTriggerCount.collectAsStateWithLifecycle()
+    val postLoginPermissionTrigger by viewModel.postLoginPermissionTrigger.collectAsStateWithLifecycle()
+    val shouldShowRootUserPrompt by viewModel.shouldShowRootUserPrompt.collectAsStateWithLifecycle()
+
+    var pendingPostLoginShizukuCheck by rememberSaveable { mutableStateOf(false) }
+    var awaitingShizukuGrantDialog by rememberSaveable { mutableStateOf(false) }
+    var lastHandledPermissionTrigger by rememberSaveable { mutableLongStateOf(0L) }
+
+    val runPostLoginShizukuOrRootCheck: () -> Unit = {
+        viewModel.refreshSystemStates()
+        val curShizuku = viewModel.shizukuState.value
+        val rootActive = viewModel.isRootModeActive.value
+        if (!curShizuku.isAuthorized && !rootActive) {
+            if (curShizuku is ShizukuConnectionState.PermissionRequired) {
+                awaitingShizukuGrantDialog = true
+                viewModel.connectShizuku()
+            } else {
+                viewModel.showRootUserPrompt()
+            }
+        }
+    }
 
     val overlaySettingsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) {
         viewModel.refreshSystemStates()
+        if (pendingPostLoginShizukuCheck) {
+            pendingPostLoginShizukuCheck = false
+            runPostLoginShizukuOrRootCheck()
+        }
     }
 
     val requestOverlayPermissionAction = {
@@ -209,6 +224,11 @@ fun ApexIdUnbanScreen(
         }
     }
 
+    val userClickOverlayPermissionAction: () -> Unit = {
+        viewModel.onFloatPermissionClicked()
+        requestOverlayPermissionAction()
+    }
+
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) {
@@ -216,6 +236,7 @@ fun ApexIdUnbanScreen(
     }
 
     val startServiceAndOverlayAction: () -> Unit = {
+        viewModel.onStartUnbanClicked()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
                 context,
@@ -236,6 +257,47 @@ fun ApexIdUnbanScreen(
             prompt = prompt,
             onConfirm = { viewModel.confirmPendingDialog() },
             onDismiss = { viewModel.cancelPendingDialog() }
+        )
+    }
+
+    if (shouldShowRootUserPrompt) {
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissRootUserPrompt() },
+            containerColor = Color(0xFFF6FFF8),
+            titleContentColor = Color.Black,
+            textContentColor = Color.Black,
+            title = {
+                Text(
+                    text = "Root User Check",
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.Black
+                )
+            },
+            text = {
+                Text(
+                    text = "Shizuku permission nahi mili. Kya aap Root user hain?\n\n• YES: Normal Root (su) mode se file paste aur delete hoga.\n• NO: Shizuku permission request karega.",
+                    color = Color.Black
+                )
+            },
+            confirmButton = {
+                OutlinedButton(
+                    onClick = { viewModel.setRootUserModeChoice(true) },
+                    border = BorderStroke(1.4.dp, Color.Black),
+                    modifier = Modifier.testTag("root_prompt_yes_button")
+                ) {
+                    Text("YES (Root User)", color = Color.Black, fontWeight = FontWeight.ExtraBold)
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = { viewModel.setRootUserModeChoice(false) },
+                    border = BorderStroke(1.2.dp, Color.Black),
+                    modifier = Modifier.testTag("root_prompt_no_button")
+                ) {
+                    Text("NO (Use Shizuku)", color = Color.Black, fontWeight = FontWeight.Bold)
+                }
+            },
+            modifier = Modifier.testTag("root_user_prompt_dialog")
         )
     }
 
@@ -270,11 +332,55 @@ fun ApexIdUnbanScreen(
 
     val isGlobalLocked = isAutoLockExpired || appControlState.isWipedAndLocked || globalAppConfig.isAppLocked
 
-    if (!isGlobalLocked && !isDeviceLockedOrMaintenance && !isLicenseMissing && !isLicenseExpired &&
-        selectedMainTab != MainNavTab.DASHBOARD
+    val canPlayLoginSong = shouldPlayLoginSong &&
+        !isGlobalLocked &&
+        !isDeviceLockedOrMaintenance &&
+        !isLicenseMissing &&
+        !isLicenseExpired
+
+    ApexLoginSongPlayer(
+        shouldPlay = canPlayLoginSong,
+        triggerCount = loginSongTriggerCount
+    )
+
+    // Post-Login Automatic Permission Chain:
+    // 1. Automatically ask for Floating Overlay permission
+    // 2. Then check/request Shizuku permission
+    // 3. If Shizuku permission is not granted, prompt Root User YES/NO
+    LaunchedEffect(
+        postLoginPermissionTrigger,
+        isGlobalLocked,
+        isDeviceLockedOrMaintenance,
+        isLicenseMissing,
+        isLicenseExpired
     ) {
-        BackHandler {
-            viewModel.selectMainTab(MainNavTab.DASHBOARD)
+        if (postLoginPermissionTrigger > lastHandledPermissionTrigger &&
+            !isGlobalLocked &&
+            !isDeviceLockedOrMaintenance &&
+            !isLicenseMissing &&
+            !isLicenseExpired
+        ) {
+            lastHandledPermissionTrigger = postLoginPermissionTrigger
+            viewModel.refreshSystemStates()
+            if (!viewModel.coordinator.canDrawOverlays()) {
+                pendingPostLoginShizukuCheck = true
+                requestOverlayPermissionAction()
+            } else {
+                runPostLoginShizukuOrRootCheck()
+            }
+        }
+    }
+
+    LaunchedEffect(shizukuPermissionDeniedEvent) {
+        if (shizukuPermissionDeniedEvent > 0L && awaitingShizukuGrantDialog) {
+            awaitingShizukuGrantDialog = false
+            viewModel.showRootUserPrompt()
+        }
+    }
+
+    LaunchedEffect(shizukuState.isAuthorized) {
+        if (shizukuState.isAuthorized) {
+            awaitingShizukuGrantDialog = false
         }
     }
 
@@ -285,28 +391,9 @@ fun ApexIdUnbanScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        val useNavigationRail = maxWidth >= 600.dp &&
-            !isGlobalLocked &&
-            !isDeviceLockedOrMaintenance &&
-            !isLicenseMissing &&
-            !isLicenseExpired
-
         Scaffold(
             containerColor = Color.Transparent,
-            contentWindowInsets = WindowInsets.safeDrawing,
-            bottomBar = {
-                if (!useNavigationRail &&
-                    !isGlobalLocked &&
-                    !isDeviceLockedOrMaintenance &&
-                    !isLicenseMissing &&
-                    !isLicenseExpired
-                ) {
-                    ApexBottomNavigationBar(
-                        selectedTab = selectedMainTab,
-                        onSelectTab = { viewModel.selectMainTab(it) }
-                    )
-                }
-            }
+            contentWindowInsets = WindowInsets.safeDrawing
         ) { innerPadding ->
             when {
                 isGlobalLocked -> {
@@ -371,6 +458,7 @@ fun ApexIdUnbanScreen(
                             activationIsError = licenseActivationIsError,
                             userAuthLockoutRemainingSec = userAuthLockoutRemainingSec,
                             onActivateKey = { enteredKey -> viewModel.activateUserLicenseKey(enteredKey) },
+                            onSecretAdminTap = openSecretAdminActivity,
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -401,160 +489,60 @@ fun ApexIdUnbanScreen(
                 }
 
                 else -> {
-                    Row(
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(innerPadding)
+                            .padding(innerPadding),
+                        contentAlignment = Alignment.TopCenter
                     ) {
-                        if (useNavigationRail) {
-                            ApexNavigationRail(
-                                selectedTab = selectedMainTab,
-                                onSelectTab = { viewModel.selectMainTab(it) },
-                                modifier = Modifier.fillMaxHeight()
-                            )
-                        }
-
-                        Box(
+                        VipDashboardTab(
+                            shizukuState = shizukuState,
+                            isRootModeActive = isRootModeActive,
+                            activeLicenseRecord = activeLicenseRecord,
+                            autoLockRemainingSeconds = autoLockRemainingSeconds,
+                            isAutoLockWarning = isAutoLockWarning,
+                            isCloudSyncActive = isCloudSyncActive,
+                            isOverlayPermissionGranted = isOverlayPermissionGranted,
+                            isOverlayServiceRunning = isOverlayServiceRunning,
+                            overlayDisplayMode = overlayDisplayMode,
+                            isOverlaySwitchOn = isOverlaySwitchOn,
+                            isBusy = isOperationInProgress,
+                            enteredGameUid = enteredGameUid,
+                            uidValidationError = uidValidationError,
+                            uidSubmissionMessage = uidSubmissionMessage,
+                            countdownSecondsRemaining = countdownSecondsRemaining,
+                            uidRequests = uidRequestsForDevice,
+                            globalConfig = globalAppConfig,
+                            onUidInputChanged = { viewModel.updateGameUidInput(it) },
+                            onSubmitUid = { viewModel.submitGameUid() },
+                            onStartOverlayCommand = startServiceAndOverlayAction,
+                            onStopOverlayCommand = { viewModel.onStopButtonClicked(confirmFirst = true) },
+                            onAuthorizeShizuku = { viewModel.connectShizuku() },
+                            onRefreshShizuku = { viewModel.refreshSystemStates() },
+                            onOpenShizukuApp = {
+                                if (!viewModel.openShizukuApp()) {
+                                    viewModel.setSetupGuideVisible(true)
+                                }
+                            },
+                            onOpenSetupGuide = { viewModel.setSetupGuideVisible(true) },
+                            onSelectRootUserChoice = { isRoot -> viewModel.setRootUserModeChoice(isRoot) },
+                            onRequestOverlayPermission = userClickOverlayPermissionAction,
+                            onToggleOverlayService = { enable ->
+                                if (enable && !viewModel.coordinator.canDrawOverlays()) {
+                                    userClickOverlayPermissionAction()
+                                } else {
+                                    viewModel.toggleFloatingOverlayWindow(enable)
+                                }
+                            },
+                            onChangeOverlayMode = { mode -> viewModel.setOverlayDisplayMode(mode) },
+                            onLogoutSession = fullLogoutAction,
+                            onSecretAdminTap = openSecretAdminActivity,
+                            onUidBoxClicked = { viewModel.onUidInputBoxClicked() },
+                            githubSyncStatus = githubSyncStatus,
                             modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                        ) {
-                            when (selectedMainTab) {
-                                MainNavTab.DASHBOARD -> {
-                                    VipDashboardTab(
-                                        shizukuState = shizukuState,
-                                        activeLicenseRecord = activeLicenseRecord,
-                                        autoLockRemainingSeconds = autoLockRemainingSeconds,
-                                        isAutoLockWarning = isAutoLockWarning,
-                                        isCloudSyncActive = isCloudSyncActive,
-                                        isOverlayServiceRunning = isOverlayServiceRunning,
-                                        isOverlaySwitchOn = isOverlaySwitchOn,
-                                        isBusy = isOperationInProgress,
-                                        enteredGameUid = enteredGameUid,
-                                        uidValidationError = uidValidationError,
-                                        uidSubmissionMessage = uidSubmissionMessage,
-                                        countdownSecondsRemaining = countdownSecondsRemaining,
-                                        uidRequests = uidRequestsForDevice,
-                                        globalConfig = globalAppConfig,
-                                        onUidInputChanged = { viewModel.updateGameUidInput(it) },
-                                        onSubmitUid = { viewModel.submitGameUid() },
-                                        onOpenTerminalTab = { viewModel.selectMainTab(MainNavTab.TERMINAL) },
-                                        onStartOverlayCommand = startServiceAndOverlayAction,
-                                        onStopOverlayCommand = { viewModel.onStopButtonClicked(confirmFirst = true) },
-                                        onAuthorizeShizuku = { viewModel.connectShizuku() },
-                                        onOpenSetupGuide = { viewModel.setSetupGuideVisible(true) },
-                                        onLogoutSession = fullLogoutAction,
-                                        githubSyncStatus = githubSyncStatus
-                                    )
-                                }
-
-                                MainNavTab.TERMINAL -> {
-                                    ApexFullScreenTerminalConsole(
-                                        shizukuState = shizukuState,
-                                        terminalSessionStatus = terminalSessionStatus,
-                                        terminalLogLines = terminalLogLines,
-                                        enteredGameUid = enteredGameUid,
-                                        validatedGameUid = validatedGameUid,
-                                        uidValidationError = uidValidationError,
-                                        countdownSecondsRemaining = countdownSecondsRemaining,
-                                        processingSecondsRemaining = processingSecondsRemaining,
-                                        redAlertSecondsRemaining = redAlertSecondsRemaining,
-                                        generatedSimulationCode = generatedSimulationCode,
-                                        selectedSourceFile = selectedSourceFile,
-                                        destinationPath = destinationPath,
-                                        managedDeployment = managedDeployment,
-                                        isOverlayServiceRunning = isOverlayServiceRunning,
-                                        isOverlaySwitchOn = isOverlaySwitchOn,
-                                        isBusy = isOperationInProgress,
-                                        operationProgressText = operationProgressText,
-                                        statusBanner = statusBanner,
-                                        settings = settings,
-                                        operationHistory = operationHistory,
-                                        onUidInputChanged = { viewModel.updateGameUidInput(it) },
-                                        onSubmitUid = { viewModel.submitGameUid() },
-                                        onConnectShizuku = { viewModel.connectShizuku() },
-                                        onOpenShizukuApp = {
-                                            if (!viewModel.openShizukuApp()) {
-                                                viewModel.setSetupGuideVisible(true)
-                                            }
-                                        },
-                                        onRefreshShizuku = { viewModel.refreshSystemStates() },
-                                        onOpenSetupGuide = { viewModel.setSetupGuideVisible(true) },
-                                        onStartCommand = startServiceAndOverlayAction,
-                                        onStopCommand = { viewModel.onStopButtonClicked(confirmFirst = true) },
-                                        onToggleFloatingOverlay = { enable ->
-                                            if (enable && !viewModel.coordinator.canDrawOverlays()) {
-                                                requestOverlayPermissionAction()
-                                            } else {
-                                                viewModel.toggleFloatingOverlayWindow(enable)
-                                            }
-                                        },
-                                        onClearTerminalLogs = { viewModel.clearTerminalLogs() },
-                                        onUpdateSettings = { transform -> viewModel.updateSettings(transform) },
-                                        onClearOperationHistory = { viewModel.clearOperationHistory() },
-                                        onLogoutSession = fullLogoutAction,
-                                        autoLockRemainingSeconds = autoLockRemainingSeconds,
-                                        isAutoLockWarning = isAutoLockWarning,
-                                        versionName = BuildConfig.VERSION_NAME
-                                    )
-                                }
-
-                                MainNavTab.SHIZUKU -> {
-                                    ShizukuTab(
-                                        shizukuState = shizukuState,
-                                        encryptionStatus = encryptionStatus,
-                                        isOverlayPermissionGranted = viewModel.coordinator.canDrawOverlays(),
-                                        isOverlayServiceRunning = isOverlayServiceRunning,
-                                        overlayDisplayMode = overlayDisplayMode,
-                                        isOverlaySwitchOn = isOverlaySwitchOn,
-                                        isBusy = isOperationInProgress,
-                                        destinationPath = destinationPath,
-                                        validationState = validationState,
-                                        selectedSourceFile = selectedSourceFile,
-                                        managedDeployment = managedDeployment,
-                                        onConnectShizuku = { viewModel.connectShizuku() },
-                                        onRefreshShizuku = { viewModel.refreshSystemStates() },
-                                        onOpenShizukuApp = {
-                                            if (!viewModel.openShizukuApp()) {
-                                                viewModel.setSetupGuideVisible(true)
-                                            }
-                                        },
-                                        onOpenGuide = { viewModel.setSetupGuideVisible(true) },
-                                        onRequestOverlayPermission = requestOverlayPermissionAction,
-                                        onToggleOverlayService = { enable ->
-                                            if (enable && !viewModel.coordinator.canDrawOverlays()) {
-                                                requestOverlayPermissionAction()
-                                            } else {
-                                                viewModel.toggleFloatingOverlayWindow(enable)
-                                            }
-                                        },
-                                        onChangeOverlayMode = { mode -> viewModel.setOverlayDisplayMode(mode) },
-                                        onToggleDeploymentSwitch = { enable -> viewModel.setOverlaySwitchFromDashboard(enable) },
-                                        onValidatePath = { viewModel.validateDestinationPath() }
-                                    )
-                                }
-
-                                MainNavTab.REQUESTS -> {
-                                    RequestsTab(
-                                        uidRequests = uidRequestsForDevice,
-                                        operationHistory = operationHistory,
-                                        onClearHistory = { viewModel.clearOperationHistory() }
-                                    )
-                                }
-
-                                MainNavTab.SETTINGS -> {
-                                    SettingsTab(
-                                        settings = settings,
-                                        autoLockRemainingSeconds = autoLockRemainingSeconds,
-                                        activeLicenseRecord = activeLicenseRecord,
-                                        versionName = BuildConfig.VERSION_NAME,
-                                        onUpdateSettings = { transform -> viewModel.updateSettings(transform) },
-                                        onLogoutSession = fullLogoutAction,
-                                        githubSyncStatus = githubSyncStatus
-                                    )
-                                }
-                            }
-                        }
+                                .widthIn(max = 720.dp)
+                                .fillMaxSize()
+                        )
                     }
                 }
             }

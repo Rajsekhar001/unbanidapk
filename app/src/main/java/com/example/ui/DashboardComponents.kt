@@ -126,6 +126,7 @@ import com.example.domain.OverlayDisplayMode
 import com.example.domain.StatusBannerMessage
 import com.example.ui.theme.ApexAmberContainer
 import com.example.ui.theme.ApexAmberWarning
+import com.example.ui.theme.ApexBorder
 import com.example.ui.theme.ApexBorderDim
 import com.example.ui.theme.ApexBorderGlow
 import com.example.ui.theme.ApexCardSurface
@@ -160,7 +161,7 @@ fun ApexTerminalHeroHeader(
     isDeviceVerified: Boolean = true
 ) {
     Surface(
-        color = ApexConsoleSurface,
+        color = Color.Transparent,
         shape = RoundedCornerShape(16.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -168,14 +169,7 @@ fun ApexTerminalHeroHeader(
     ) {
         Column(
             modifier = Modifier
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            ApexMatrixContainer.copy(alpha = 0.55f),
-                            ApexConsoleSurface
-                        )
-                    )
-                )
+                .background(Color.Transparent)
                 .padding(16.dp)
         ) {
             Row(
@@ -191,8 +185,8 @@ fun ApexTerminalHeroHeader(
                         modifier = Modifier
                             .size(54.dp)
                             .clip(CircleShape)
-                            .background(ApexMainBg)
-                            .border(1.5.dp, ApexChampagneGold, CircleShape)
+                            .background(Color.Transparent)
+                            .border(1.5.dp, Color.Black, CircleShape)
                             .testTag("hero_apex_logo"),
                         contentAlignment = Alignment.Center
                     ) {
@@ -210,24 +204,24 @@ fun ApexTerminalHeroHeader(
                         Text(
                             text = AdminConfig.APP_DISPLAY_NAME,
                             style = MaterialTheme.typography.titleLarge,
-                            color = ApexChampagneGold,
+                            color = Color.Black,
                             fontWeight = FontWeight.ExtraBold
                         )
                         Text(
                             text = "VIP Access Verified • Luxury Cybersecurity Terminal",
                             style = MaterialTheme.typography.labelSmall,
-                            color = ApexPrimaryEmerald,
+                            color = Color.Black,
                             fontWeight = FontWeight.SemiBold
                         )
                         Surface(
-                            color = Color(0x553B1016),
+                            color = Color.Transparent,
                             shape = RoundedCornerShape(6.dp),
-                            border = BorderStroke(1.dp, ApexChampagneGold)
+                            border = BorderStroke(1.dp, ApexBorder)
                         ) {
                             Text(
                                 text = AdminConfig.FREE_FIRE_INDIA_HEADLINE,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = ApexChampagneGold,
+                                color = Color.Black,
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = 0.8.sp,
                                 modifier = Modifier
@@ -245,7 +239,7 @@ fun ApexTerminalHeroHeader(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.HelpOutline,
                         contentDescription = "Open Connection Guide",
-                        tint = ApexChampagneGold
+                        tint = Color.Black
                     )
                 }
             }
@@ -297,24 +291,17 @@ fun LiveLicenseCountdownBanner(
     val progress = (remainingSeconds.toFloat() / totalDuration.toFloat()).coerceIn(0f, 1f)
 
     Surface(
-        color = ApexCardSurface,
+        color = Color.Transparent,
         shape = RoundedCornerShape(16.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.5.dp, ApexNeonGreen, RoundedCornerShape(16.dp))
+            .border(1.5.dp, ApexBorderGlow, RoundedCornerShape(16.dp))
             .clickable { onOpenLicenseTab() }
             .testTag("live_license_countdown_banner")
     ) {
         Column(
             modifier = Modifier
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            ApexMatrixContainer.copy(alpha = 0.65f),
-                            ApexCardSurface
-                        )
-                    )
-                )
+                .background(Color.Transparent)
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -337,7 +324,7 @@ fun LiveLicenseCountdownBanner(
                     Text(
                         text = "Premium License Activated",
                         style = MaterialTheme.typography.labelLarge,
-                        color = ApexNeonGreen,
+                        color = Color.Black,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -355,7 +342,7 @@ fun LiveLicenseCountdownBanner(
                         Text(
                             text = "LOGOUT",
                             style = MaterialTheme.typography.labelSmall,
-                            color = ApexCyberCyan,
+                            color = Color.Black,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -365,7 +352,7 @@ fun LiveLicenseCountdownBanner(
             Text(
                 text = AdminConfig.formatBannerCountdown(remainingSeconds),
                 style = MaterialTheme.typography.titleMedium,
-                color = ApexTextPrimary,
+                color = Color.Black,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 17.sp,
                 modifier = Modifier.testTag("license_countdown_text")
@@ -374,7 +361,7 @@ fun LiveLicenseCountdownBanner(
             LinearProgressIndicator(
                 progress = { progress },
                 color = ApexNeonGreen,
-                trackColor = ApexObsidianBg,
+                trackColor = Color.Black.copy(alpha = 0.16f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(6.dp)
@@ -389,12 +376,12 @@ fun LiveLicenseCountdownBanner(
                 Text(
                     text = "Remaining License Time",
                     style = MaterialTheme.typography.labelSmall,
-                    color = ApexTextSecondary
+                    color = Color.Black
                 )
                 Text(
                     text = licenseRecord?.durationLabel ?: "Active Plan",
                     style = MaterialTheme.typography.labelSmall,
-                    color = ApexNeonGreen,
+                    color = Color.Black,
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -428,32 +415,33 @@ fun AutoGeneratedConfigCard(
                     Icon(
                         imageVector = Icons.Default.Code,
                         contentDescription = null,
-                        tint = ApexNeonGreen
+                        tint = Color.Black
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Column {
                         Text(
                             text = "AUTOMATIC CONFIG GENERATOR",
                             style = MaterialTheme.typography.titleMedium,
-                            color = ApexTextPrimary,
+                            color = Color.Black,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Zero-upload automatic localConfig.json engine",
+                            text = "Zero-upload automatic protected payload engine",
                             style = MaterialTheme.typography.bodySmall,
-                            color = ApexTextSecondary
+                            color = Color.Black
                         )
                     }
                 }
 
                 Surface(
-                    color = ApexMatrixContainer,
-                    shape = RoundedCornerShape(8.dp)
+                    color = Color.Transparent,
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, ApexBorderDim)
                 ) {
                     Text(
                         text = "v${globalConfig.configVersion}",
                         style = MaterialTheme.typography.labelMedium,
-                        color = ApexNeonGreen,
+                        color = Color.Black,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
@@ -464,7 +452,7 @@ fun AutoGeneratedConfigCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(ApexObsidianBg)
+                    .background(Color.Transparent)
                     .border(1.dp, ApexBorderDim, RoundedCornerShape(10.dp))
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -476,13 +464,13 @@ fun AutoGeneratedConfigCard(
                     Text(
                         text = "File: ${generatedFile?.displayName ?: AdminConfig.DEFAULT_CONFIG_FILE_NAME}",
                         style = MaterialTheme.typography.labelLarge,
-                        color = ApexNeonGreen,
+                        color = Color.Black,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = generatedFile?.let { ApexFileCoordinator.formatBytes(it.sizeBytes) } ?: "Ready",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ApexCyberCyan
+                        color = Color.Black
                     )
                 }
 
@@ -490,7 +478,7 @@ fun AutoGeneratedConfigCard(
                     text = generatedFile?.jsonContent?.ifBlank { globalConfig.configContent }
                         ?: globalConfig.configContent,
                     style = MaterialTheme.typography.labelSmall,
-                    color = ApexTextPrimary,
+                    color = Color.Black,
                     maxLines = 4,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -500,7 +488,7 @@ fun AutoGeneratedConfigCard(
                 Text(
                     text = "SHA-256: ${generatedFile?.sha256Checksum?.ifBlank { "Calculating..." } ?: "Calculating..."}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = ApexCyberCyan,
+                    color = Color.Black,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -508,6 +496,7 @@ fun AutoGeneratedConfigCard(
 
             OutlinedButton(
                 onClick = onRefreshConfigClick,
+                border = BorderStroke(1.2.dp, Color.Black),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("refresh_auto_config_button")
@@ -515,13 +504,13 @@ fun AutoGeneratedConfigCard(
                 Icon(
                     imageVector = Icons.Default.Refresh,
                     contentDescription = null,
-                    tint = ApexNeonGreen,
+                    tint = Color.Black,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "VERIFY & REGENERATE localConfig.json",
-                    color = ApexNeonGreen,
+                    text = "VERIFY & REGENERATE PROTECTED PAYLOAD",
+                    color = Color.Black,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -541,7 +530,7 @@ fun AdminDefinedDestinationDeployCard(
     onDeleteManagedClick: () -> Unit
 ) {
     Surface(
-        color = ApexCardSurface,
+        color = Color.Transparent,
         shape = RoundedCornerShape(16.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -560,20 +549,20 @@ fun AdminDefinedDestinationDeployCard(
                     Icon(
                         imageVector = Icons.Default.RocketLaunch,
                         contentDescription = null,
-                        tint = ApexNeonGreen
+                        tint = Color.Black
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Column {
                         Text(
                             text = "SHIZUKU AUTO DEPLOYMENT",
                             style = MaterialTheme.typography.titleMedium,
-                            color = ApexTextPrimary,
+                            color = Color.Black,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = "Destination path is controlled remotely by Admin",
                             style = MaterialTheme.typography.bodySmall,
-                            color = ApexTextSecondary
+                            color = Color.Black
                         )
                     }
                 }
@@ -581,7 +570,7 @@ fun AdminDefinedDestinationDeployCard(
                 Icon(
                     imageVector = Icons.Default.Lock,
                     contentDescription = "Admin Locked Path",
-                    tint = ApexCyberCyan,
+                    tint = Color.Black,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -590,7 +579,7 @@ fun AdminDefinedDestinationDeployCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(ApexObsidianBg)
+                    .background(Color.Transparent)
                     .border(1.dp, ApexBorderGlow.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -602,20 +591,20 @@ fun AdminDefinedDestinationDeployCard(
                     Text(
                         text = "ADMIN DESTINATION PATH",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ApexCyberCyan,
+                        color = Color.Black,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = if (globalConfig.deploymentEnabled) "DEPLOY: ENABLED" else "DEPLOY: DISABLED",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (globalConfig.deploymentEnabled) ApexNeonGreen else ApexCrimsonError,
+                        color = if (globalConfig.deploymentEnabled) Color.Black else ApexCrimsonError,
                         fontWeight = FontWeight.Bold
                     )
                 }
                 Text(
                     text = destinationPath.ifBlank { AdminConfig.DEFAULT_DESTINATION_PATH },
                     style = MaterialTheme.typography.labelMedium,
-                    color = ApexTextPrimary,
+                    color = Color.Black,
                     modifier = Modifier.testTag("destination_path_display")
                 )
             }
@@ -629,6 +618,7 @@ fun AdminDefinedDestinationDeployCard(
                 OutlinedButton(
                     onClick = onValidateClick,
                     enabled = !isBusy,
+                    border = BorderStroke(1.dp, Color.Black),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("validate_path_button")
@@ -636,20 +626,21 @@ fun AdminDefinedDestinationDeployCard(
                     Icon(
                         imageVector = Icons.Default.Verified,
                         contentDescription = null,
-                        tint = ApexNeonGreen,
+                        tint = Color.Black,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Validate Path", color = ApexNeonGreen)
+                    Text("Validate Path", color = Color.Black)
                 }
 
-                Button(
+                OutlinedButton(
                     onClick = onDeployNowClick,
                     enabled = !isBusy && globalConfig.deploymentEnabled,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = ApexNeonGreen,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color.Transparent,
                         contentColor = Color.Black
                     ),
+                    border = BorderStroke(1.5.dp, Color.Black),
                     modifier = Modifier
                         .weight(1.3f)
                         .testTag("copy_now_button")
@@ -657,10 +648,11 @@ fun AdminDefinedDestinationDeployCard(
                     Icon(
                         imageVector = Icons.Default.PlayArrow,
                         contentDescription = null,
+                        tint = Color.Black,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("DEPLOY CONFIG", fontWeight = FontWeight.ExtraBold)
+                    Text("DEPLOY CONFIG", color = Color.Black, fontWeight = FontWeight.ExtraBold)
                 }
             }
 
@@ -669,7 +661,7 @@ fun AdminDefinedDestinationDeployCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(ApexMatrixContainer.copy(alpha = 0.35f))
+                        .background(Color.Transparent)
                         .border(1.dp, ApexBorderGlow, RoundedCornerShape(10.dp))
                         .padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -682,35 +674,36 @@ fun AdminDefinedDestinationDeployCard(
                         Text(
                             text = "VERIFIED DEPLOYMENT RECORD (v${managedDeployment.configVersion})",
                             style = MaterialTheme.typography.labelSmall,
-                            color = ApexNeonGreen,
+                            color = Color.Black,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = ApexFileCoordinator.formatBytes(managedDeployment.fileSizeBytes),
                             style = MaterialTheme.typography.labelSmall,
-                            color = ApexCyberCyan
+                            color = Color.Black
                         )
                     }
                     Text(
                         text = managedDeployment.destinationFilePath,
                         style = MaterialTheme.typography.labelSmall,
-                        color = ApexTextPrimary,
+                        color = Color.Black,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "SHA-256: ${managedDeployment.sha256Checksum.take(24)}...",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ApexTextSecondary
+                        color = Color.Black
                     )
                     Spacer(modifier = Modifier.height(4.dp))
-                    Button(
+                    OutlinedButton(
                         onClick = onDeleteManagedClick,
                         enabled = !isBusy,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = ApexCrimsonError,
-                            contentColor = Color.White
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = Color.Black
                         ),
+                        border = BorderStroke(1.2.dp, ApexCrimsonError),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("delete_managed_copy_button")
@@ -718,11 +711,13 @@ fun AdminDefinedDestinationDeployCard(
                         Icon(
                             imageVector = Icons.Default.DeleteForever,
                             contentDescription = null,
+                            tint = ApexCrimsonError,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "CLEANUP MANAGED localConfig.json",
+                            text = "CLEANUP MANAGED PAYLOAD",
+                            color = Color.Black,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -756,20 +751,20 @@ fun LicenseDetailsTabCard(
                 Icon(
                     imageVector = Icons.Default.Key,
                     contentDescription = null,
-                    tint = ApexNeonGreen
+                    tint = Color.Black
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Column {
                     Text(
                         text = "APEX LICENSE DETAILS",
                         style = MaterialTheme.typography.titleMedium,
-                        color = ApexTextPrimary,
+                        color = Color.Black,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "Server-validated license & automatic cleanup policy",
                         style = MaterialTheme.typography.bodySmall,
-                        color = ApexTextSecondary
+                        color = Color.Black
                     )
                 }
             }
@@ -778,7 +773,7 @@ fun LicenseDetailsTabCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(ApexObsidianBg)
+                    .background(Color.Transparent)
                     .border(1.dp, ApexBorderDim, RoundedCornerShape(10.dp))
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -805,6 +800,7 @@ fun LicenseDetailsTabCard(
 
             OutlinedButton(
                 onClick = onSwitchLicenseKey,
+                border = BorderStroke(1.dp, Color.Black),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("switch_license_key_button")
@@ -812,13 +808,13 @@ fun LicenseDetailsTabCard(
                 Icon(
                     imageVector = Icons.Default.Key,
                     contentDescription = null,
-                    tint = ApexCyberCyan,
+                    tint = Color.Black,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = "ENTER DIFFERENT LICENSE KEY",
-                    color = ApexCyberCyan,
+                    color = Color.Black,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -836,12 +832,12 @@ private fun LicenseMetadataRow(label: String, value: String) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = ApexTextSecondary
+            color = Color.Black
         )
         Text(
             text = value,
             style = MaterialTheme.typography.labelMedium,
-            color = ApexTextPrimary,
+            color = Color.Black,
             fontWeight = FontWeight.Bold
         )
     }
@@ -853,8 +849,8 @@ fun ApexBottomNavigationBar(
     onSelectTab: (MainNavTab) -> Unit
 ) {
     NavigationBar(
-        containerColor = ApexConsoleSurface,
-        contentColor = ApexTextPrimary,
+        containerColor = Color.Transparent,
+        contentColor = Color.Black,
         modifier = Modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars)
@@ -863,11 +859,7 @@ fun ApexBottomNavigationBar(
         MainNavTab.entries.forEach { tab ->
             val selected = tab == selectedTab
             val icon = when (tab) {
-                MainNavTab.DASHBOARD -> Icons.Default.Dashboard
-                MainNavTab.TERMINAL -> Icons.Default.Terminal
-                MainNavTab.SHIZUKU -> Icons.Default.Security
-                MainNavTab.REQUESTS -> Icons.Default.ListAlt
-                MainNavTab.SETTINGS -> Icons.Default.Settings
+                MainNavTab.UNBAN -> Icons.Default.Shield
             }
             NavigationBarItem(
                 selected = selected,
@@ -888,11 +880,11 @@ fun ApexBottomNavigationBar(
                     )
                 },
                 colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = ApexMainBg,
-                    selectedTextColor = ApexChampagneGold,
-                    indicatorColor = ApexPrimaryEmerald,
-                    unselectedIconColor = ApexTextSecondary,
-                    unselectedTextColor = ApexTextSecondary
+                    selectedIconColor = Color.Black,
+                    selectedTextColor = Color.Black,
+                    indicatorColor = Color.Black.copy(alpha = 0.14f),
+                    unselectedIconColor = Color(0xFF222222),
+                    unselectedTextColor = Color(0xFF222222)
                 ),
                 modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}")
             )
@@ -907,19 +899,15 @@ fun ApexNavigationRail(
     modifier: Modifier = Modifier
 ) {
     NavigationRail(
-        containerColor = ApexConsoleSurface,
-        contentColor = ApexTextPrimary,
+        containerColor = Color.Transparent,
+        contentColor = Color.Black,
         modifier = modifier.border(1.dp, ApexBorderDim)
     ) {
         Spacer(modifier = Modifier.height(12.dp))
         MainNavTab.entries.forEach { tab ->
             val selected = tab == selectedTab
             val icon = when (tab) {
-                MainNavTab.DASHBOARD -> Icons.Default.Dashboard
-                MainNavTab.TERMINAL -> Icons.Default.Terminal
-                MainNavTab.SHIZUKU -> Icons.Default.Security
-                MainNavTab.REQUESTS -> Icons.Default.ListAlt
-                MainNavTab.SETTINGS -> Icons.Default.Settings
+                MainNavTab.UNBAN -> Icons.Default.Shield
             }
             NavigationRailItem(
                 selected = selected,
@@ -938,11 +926,11 @@ fun ApexNavigationRail(
                     )
                 },
                 colors = NavigationRailItemDefaults.colors(
-                    selectedIconColor = ApexMainBg,
-                    selectedTextColor = ApexChampagneGold,
-                    indicatorColor = ApexPrimaryEmerald,
-                    unselectedIconColor = ApexTextSecondary,
-                    unselectedTextColor = ApexTextSecondary
+                    selectedIconColor = Color.Black,
+                    selectedTextColor = Color.Black,
+                    indicatorColor = Color.Black.copy(alpha = 0.14f),
+                    unselectedIconColor = Color(0xFF222222),
+                    unselectedTextColor = Color(0xFF222222)
                 ),
                 modifier = Modifier.testTag("rail_tab_${tab.name.lowercase()}")
             )
@@ -959,7 +947,7 @@ private fun StatusPillBadge(
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(ApexObsidianBg)
+            .background(Color.Transparent)
             .border(1.dp, ApexBorderDim, RoundedCornerShape(8.dp))
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -974,7 +962,7 @@ private fun StatusPillBadge(
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall,
-            color = ApexTextPrimary,
+            color = Color.Black,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -989,13 +977,13 @@ fun FirebaseCloudSyncCard(
     onOpenAdminPanel: () -> Unit
 ) {
     Surface(
-        color = ApexCardSurface,
+        color = Color.Transparent,
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier
             .fillMaxWidth()
             .border(
                 width = 1.dp,
-                color = if (isAdminKeyVerified) ApexNeonGreen else ApexCyberCyan.copy(alpha = 0.55f),
+                color = ApexBorderGlow,
                 shape = RoundedCornerShape(14.dp)
             )
     ) {
@@ -1013,7 +1001,7 @@ fun FirebaseCloudSyncCard(
                 Icon(
                     imageVector = Icons.Default.CloudDone,
                     contentDescription = null,
-                    tint = if (isCloudSyncActive) ApexNeonGreen else ApexAmberWarning,
+                    tint = Color.Black,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
@@ -1025,13 +1013,13 @@ fun FirebaseCloudSyncCard(
                             "APEX CONTROL CENTER (FIREBASE SYNC)"
                         },
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (isAdminKeyVerified) ApexNeonGreen else ApexTextPrimary,
+                        color = Color.Black,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "Manage License Keys, Config & Remote Lock",
                         style = MaterialTheme.typography.bodySmall,
-                        color = ApexTextSecondary
+                        color = Color.Black
                     )
                 }
             }
@@ -1040,20 +1028,21 @@ fun FirebaseCloudSyncCard(
 
             OutlinedButton(
                 onClick = onOpenAdminPanel,
+                border = BorderStroke(1.dp, Color.Black),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 modifier = Modifier.testTag("open_admin_panel_button")
             ) {
                 Icon(
                     imageVector = Icons.Default.AdminPanelSettings,
                     contentDescription = "Open APEX Control Center",
-                    tint = if (isAdminKeyVerified) ApexNeonGreen else ApexCyberCyan,
+                    tint = Color.Black,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = "CONTROL CENTER",
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (isAdminKeyVerified) ApexNeonGreen else ApexCyberCyan,
+                    color = Color.Black,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -1086,15 +1075,15 @@ fun LiveOperationStatusBanner(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(containerColor.copy(alpha = 0.85f))
-            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+            .background(Color.Transparent)
+            .border(1.2.dp, borderColor, RoundedCornerShape(12.dp))
             .padding(12.dp)
             .testTag("live_status_banner"),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (isBusy) {
             CircularProgressIndicator(
-                color = ApexCyberCyan,
+                color = Color.Black,
                 strokeWidth = 2.5.dp,
                 modifier = Modifier.size(22.dp)
             )
@@ -1106,7 +1095,7 @@ fun LiveOperationStatusBanner(
                     else -> Icons.Default.CheckCircle
                 },
                 contentDescription = null,
-                tint = borderColor,
+                tint = if (banner?.isError == true) ApexCrimsonError else Color.Black,
                 modifier = Modifier.size(22.dp)
             )
         }
@@ -1115,7 +1104,7 @@ fun LiveOperationStatusBanner(
             Text(
                 text = if (isBusy) (progressText ?: "Executing privileged operation...") else (banner?.title ?: ""),
                 style = MaterialTheme.typography.titleSmall,
-                color = ApexTextPrimary,
+                color = Color.Black,
                 fontWeight = FontWeight.Bold
             )
             if (!isBusy && !banner?.detail.isNullOrBlank()) {
@@ -1123,7 +1112,7 @@ fun LiveOperationStatusBanner(
                 Text(
                     text = banner?.detail ?: "",
                     style = MaterialTheme.typography.bodySmall,
-                    color = ApexTextSecondary
+                    color = Color.Black
                 )
             }
         }
@@ -1140,7 +1129,7 @@ fun ShizukuConnectionCard(
     onOpenGuide: () -> Unit
 ) {
     Surface(
-        color = ApexCardSurface,
+        color = Color.Transparent,
         shape = RoundedCornerShape(16.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -1159,13 +1148,13 @@ fun ShizukuConnectionCard(
                     Icon(
                         imageVector = Icons.Default.Security,
                         contentDescription = null,
-                        tint = if (shizukuState.isAuthorized) ApexNeonGreen else ApexAmberWarning
+                        tint = Color.Black
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Connection Status",
                         style = MaterialTheme.typography.titleMedium,
-                        color = ApexTextPrimary,
+                        color = Color.Black,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -1179,7 +1168,7 @@ fun ShizukuConnectionCard(
                     Icon(
                         imageVector = Icons.Default.Refresh,
                         contentDescription = "Refresh Connection Status",
-                        tint = ApexTextSecondary
+                        tint = Color.Black
                     )
                 }
             }
@@ -1188,7 +1177,7 @@ fun ShizukuConnectionCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(ApexObsidianBg)
+                    .background(Color.Transparent)
                     .border(1.dp, ApexBorderDim, RoundedCornerShape(10.dp))
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -1201,7 +1190,7 @@ fun ShizukuConnectionCard(
                     Text(
                         text = "Connection Status",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ApexTextSecondary
+                        color = Color.Black
                     )
                     Text(
                         text = when (shizukuState) {
@@ -1211,7 +1200,7 @@ fun ShizukuConnectionCard(
                             is ShizukuConnectionState.NotInstalled -> "Connection Required"
                         },
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (shizukuState.isAuthorized) ApexNeonGreen else ApexAmberWarning,
+                        color = Color.Black,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -1224,12 +1213,12 @@ fun ShizukuConnectionCard(
                     Text(
                         text = "Device Verification",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ApexTextSecondary
+                        color = Color.Black
                     )
                     Text(
                         text = if (isDeviceVerified) "Verified" else "DEVICE VERIFICATION FAILED",
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (isDeviceVerified) ApexCyberCyan else ApexCrimsonError,
+                        color = if (isDeviceVerified) Color.Black else ApexCrimsonError,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -1239,12 +1228,13 @@ fun ShizukuConnectionCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Button(
+                OutlinedButton(
                     onClick = onConnectClick,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (shizukuState.isAuthorized) ApexElevatedSurface else ApexNeonGreen,
-                        contentColor = if (shizukuState.isAuthorized) ApexNeonGreen else Color.Black
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color.Transparent,
+                        contentColor = Color.Black
                     ),
+                    border = BorderStroke(1.4.dp, Color.Black),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("connect_shizuku_button")
@@ -1252,22 +1242,25 @@ fun ShizukuConnectionCard(
                     Icon(
                         imageVector = Icons.Default.Shield,
                         contentDescription = null,
+                        tint = Color.Black,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = if (shizukuState.isAuthorized) "Re-Verify Connection" else "Connect Now",
+                        color = Color.Black,
                         style = MaterialTheme.typography.labelLarge
                     )
                 }
 
                 OutlinedButton(
                     onClick = onOpenShizukuApp,
+                    border = BorderStroke(1.dp, Color.Black),
                     modifier = Modifier.testTag("open_shizuku_app_button")
                 ) {
                     Text(
                         text = if (shizukuState is ShizukuConnectionState.NotInstalled) "Setup Guide" else "Open Manager",
-                        color = ApexCyberCyan
+                        color = Color.Black
                     )
                 }
             }
@@ -1277,30 +1270,25 @@ fun ShizukuConnectionCard(
 
 @Composable
 private fun ValidationResultBadge(validationState: DestinationValidationState) {
-    val (bg, border, text) = when (validationState) {
+    val (border, text) = when (validationState) {
         is DestinationValidationState.Idle -> return
-        is DestinationValidationState.Validating -> Triple(
-            ApexCyberCyanContainer,
-            ApexCyberCyan,
+        is DestinationValidationState.Validating -> Pair(
+            ApexBorder,
             "Validating destination..."
         )
-        is DestinationValidationState.Valid -> Triple(
-            ApexMatrixContainer,
-            ApexNeonGreen,
+        is DestinationValidationState.Valid -> Pair(
+            ApexBorderGlow,
             validationState.message
         )
-        is DestinationValidationState.TargetFileExists -> Triple(
-            ApexAmberContainer,
-            ApexAmberWarning,
+        is DestinationValidationState.TargetFileExists -> Pair(
+            ApexBorderGlow,
             validationState.message
         )
-        is DestinationValidationState.DirectoryMissing -> Triple(
-            ApexCyberCyanContainer,
-            ApexCyberCyan,
+        is DestinationValidationState.DirectoryMissing -> Pair(
+            ApexBorder,
             validationState.message
         )
-        is DestinationValidationState.Error -> Triple(
-            ApexCrimsonContainer,
+        is DestinationValidationState.Error -> Pair(
             ApexCrimsonError,
             validationState.message
         )
@@ -1310,14 +1298,14 @@ private fun ValidationResultBadge(validationState: DestinationValidationState) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .background(bg.copy(alpha = 0.65f))
+            .background(Color.Transparent)
             .border(1.dp, border, RoundedCornerShape(8.dp))
             .padding(10.dp)
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall,
-            color = ApexTextPrimary
+            color = Color.Black
         )
     }
 }
@@ -1335,13 +1323,13 @@ fun FloatingOverlayControlCard(
     onToggleDeploymentSwitch: (Boolean) -> Unit
 ) {
     Surface(
-        color = ApexCardSurface,
+        color = Color.Transparent,
         shape = RoundedCornerShape(16.dp),
         modifier = Modifier
             .fillMaxWidth()
             .border(
                 width = 1.dp,
-                color = if (isOverlaySwitchOn) ApexNeonGreen else ApexBorderDim,
+                color = ApexBorderDim,
                 shape = RoundedCornerShape(16.dp)
             )
     ) {
@@ -1358,38 +1346,40 @@ fun FloatingOverlayControlCard(
                     Icon(
                         imageVector = Icons.Default.Layers,
                         contentDescription = null,
-                        tint = ApexNeonGreen
+                        tint = Color.Black
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Column {
                         Text(
                             text = "APEX CONTROL OVERLAY",
                             style = MaterialTheme.typography.titleMedium,
-                            color = ApexTextPrimary,
+                            color = Color.Black,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = "Floating Service Control",
                             style = MaterialTheme.typography.bodySmall,
-                            color = ApexTextSecondary
+                            color = Color.Black
                         )
                     }
                 }
             }
 
             if (!isOverlayPermissionGranted) {
-                Button(
+                OutlinedButton(
                     onClick = onRequestOverlayPermission,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = ApexAmberWarning,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color.Transparent,
                         contentColor = Color.Black
                     ),
+                    border = BorderStroke(1.3.dp, Color.Black),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("grant_overlay_permission_button")
                 ) {
                     Text(
                         text = "Grant 'Display Over Other Apps' Permission",
+                        color = Color.Black,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -1398,11 +1388,15 @@ fun FloatingOverlayControlCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Button(
+                    OutlinedButton(
                         onClick = { onToggleOverlayService(!isOverlayServiceRunning) },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isOverlayServiceRunning) ApexCrimsonError else ApexCyberCyan,
-                            contentColor = if (isOverlayServiceRunning) Color.White else Color.Black
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = Color.Black
+                        ),
+                        border = BorderStroke(
+                            1.4.dp,
+                            if (isOverlayServiceRunning) ApexCrimsonError else Color.Black
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -1411,11 +1405,13 @@ fun FloatingOverlayControlCard(
                         Icon(
                             imageVector = if (isOverlayServiceRunning) Icons.Default.Stop else Icons.Default.Layers,
                             contentDescription = null,
+                            tint = if (isOverlayServiceRunning) ApexCrimsonError else Color.Black,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = if (isOverlayServiceRunning) "Stop Floating Overlay" else "Start Floating Overlay",
+                            color = Color.Black,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -1431,6 +1427,10 @@ fun FloatingOverlayControlCard(
                         OutlinedButton(
                             onClick = { onChangeOverlayMode(OverlayDisplayMode.EXPANDED) },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            border = BorderStroke(
+                                if (overlayDisplayMode == OverlayDisplayMode.EXPANDED) 1.5.dp else 1.dp,
+                                Color.Black
+                            ),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("dashboard_expand_overlay_button")
@@ -1438,20 +1438,25 @@ fun FloatingOverlayControlCard(
                             Icon(
                                 imageVector = Icons.Default.Visibility,
                                 contentDescription = null,
-                                tint = if (overlayDisplayMode == OverlayDisplayMode.EXPANDED) ApexNeonGreen else ApexTextSecondary,
+                                tint = Color.Black,
                                 modifier = Modifier.size(14.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = "Full Overlay",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (overlayDisplayMode == OverlayDisplayMode.EXPANDED) ApexNeonGreen else ApexTextSecondary
+                                color = Color.Black,
+                                fontWeight = if (overlayDisplayMode == OverlayDisplayMode.EXPANDED) FontWeight.Bold else FontWeight.Normal
                             )
                         }
 
                         OutlinedButton(
                             onClick = { onChangeOverlayMode(OverlayDisplayMode.MINIMIZED) },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            border = BorderStroke(
+                                if (overlayDisplayMode == OverlayDisplayMode.MINIMIZED) 1.5.dp else 1.dp,
+                                Color.Black
+                            ),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("dashboard_minimize_overlay_button")
@@ -1459,20 +1464,25 @@ fun FloatingOverlayControlCard(
                             Icon(
                                 imageVector = Icons.Default.Minimize,
                                 contentDescription = null,
-                                tint = if (overlayDisplayMode == OverlayDisplayMode.MINIMIZED) ApexNeonGreen else ApexTextSecondary,
+                                tint = Color.Black,
                                 modifier = Modifier.size(14.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = "Logo Only",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (overlayDisplayMode == OverlayDisplayMode.MINIMIZED) ApexNeonGreen else ApexTextSecondary
+                                color = Color.Black,
+                                fontWeight = if (overlayDisplayMode == OverlayDisplayMode.MINIMIZED) FontWeight.Bold else FontWeight.Normal
                             )
                         }
 
                         OutlinedButton(
                             onClick = { onChangeOverlayMode(OverlayDisplayMode.HIDDEN) },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            border = BorderStroke(
+                                if (overlayDisplayMode == OverlayDisplayMode.HIDDEN) 1.5.dp else 1.dp,
+                                Color.Black
+                            ),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("dashboard_hide_overlay_button")
@@ -1480,14 +1490,15 @@ fun FloatingOverlayControlCard(
                             Icon(
                                 imageVector = Icons.Default.VisibilityOff,
                                 contentDescription = null,
-                                tint = if (overlayDisplayMode == OverlayDisplayMode.HIDDEN) ApexCyberCyan else ApexTextSecondary,
+                                tint = Color.Black,
                                 modifier = Modifier.size(14.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = "Hide",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (overlayDisplayMode == OverlayDisplayMode.HIDDEN) ApexCyberCyan else ApexTextSecondary
+                                color = Color.Black,
+                                fontWeight = if (overlayDisplayMode == OverlayDisplayMode.HIDDEN) FontWeight.Bold else FontWeight.Normal
                             )
                         }
                     }
@@ -1500,10 +1511,10 @@ fun FloatingOverlayControlCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(ApexObsidianBg)
+                    .background(Color.Transparent)
                     .border(
                         width = 1.dp,
-                        color = if (isOverlaySwitchOn) ApexNeonGreen else ApexBorderDim,
+                        color = ApexBorderDim,
                         shape = RoundedCornerShape(12.dp)
                     )
                     .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -1514,7 +1525,7 @@ fun FloatingOverlayControlCard(
                     Text(
                         text = if (isOverlaySwitchOn) "SERVICE ACTIVE" else "SERVICE STOPPED",
                         style = MaterialTheme.typography.titleSmall,
-                        color = if (isOverlaySwitchOn) ApexNeonGreen else ApexTextPrimary,
+                        color = Color.Black,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
@@ -1524,7 +1535,7 @@ fun FloatingOverlayControlCard(
                             "Turn ON to start the authorized service."
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = ApexTextSecondary
+                        color = Color.Black
                     )
                 }
 
@@ -1533,10 +1544,10 @@ fun FloatingOverlayControlCard(
                     onCheckedChange = { onToggleDeploymentSwitch(it) },
                     enabled = !isBusy,
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.Black,
+                        checkedThumbColor = Color.White,
                         checkedTrackColor = ApexNeonGreen,
-                        uncheckedThumbColor = ApexTextSecondary,
-                        uncheckedTrackColor = ApexCardSurface
+                        uncheckedThumbColor = Color.Black,
+                        uncheckedTrackColor = Color.Black.copy(alpha = 0.14f)
                     ),
                     modifier = Modifier.testTag("dashboard_deployment_switch")
                 )
@@ -1551,7 +1562,7 @@ fun SafetySettingsCard(
     onUpdateSettings: ((ApexSettings) -> ApexSettings) -> Unit
 ) {
     Surface(
-        color = ApexCardSurface,
+        color = Color.Transparent,
         shape = RoundedCornerShape(16.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -1565,13 +1576,13 @@ fun SafetySettingsCard(
                 Icon(
                     imageVector = Icons.Default.Settings,
                     contentDescription = null,
-                    tint = ApexNeonGreen
+                    tint = Color.Black
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "SERVICE & CLEANUP SAFETY",
                     style = MaterialTheme.typography.titleMedium,
-                    color = ApexTextPrimary,
+                    color = Color.Black,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -1628,13 +1639,13 @@ private fun SettingToggleRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyMedium,
-                color = ApexTextPrimary,
+                color = Color.Black,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = ApexTextSecondary
+                color = Color.Black
             )
         }
         Spacer(modifier = Modifier.width(8.dp))
@@ -1642,10 +1653,10 @@ private fun SettingToggleRow(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.Black,
+                checkedThumbColor = Color.White,
                 checkedTrackColor = ApexNeonGreen,
-                uncheckedThumbColor = ApexTextSecondary,
-                uncheckedTrackColor = ApexObsidianBg
+                uncheckedThumbColor = Color.Black,
+                uncheckedTrackColor = Color.Black.copy(alpha = 0.14f)
             ),
             modifier = Modifier.testTag(testTag)
         )
@@ -1679,13 +1690,13 @@ fun OperationHistoryCard(
                     Icon(
                         imageVector = Icons.Default.History,
                         contentDescription = null,
-                        tint = ApexNeonGreen
+                        tint = Color.Black
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "OPERATION HISTORY (${history.size})",
                         style = MaterialTheme.typography.titleMedium,
-                        color = ApexTextPrimary,
+                        color = Color.Black,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -1700,7 +1711,7 @@ fun OperationHistoryCard(
                         Icon(
                             imageVector = Icons.Default.DeleteSweep,
                             contentDescription = "Clear Operation History",
-                            tint = ApexTextSecondary
+                            tint = Color.Black
                         )
                     }
                 }
@@ -1710,21 +1721,21 @@ fun OperationHistoryCard(
                 Text(
                     text = "No operations logged yet.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = ApexTextMuted
+                    color = Color.Black
                 )
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     history.take(25).forEach { item ->
                         val statusColor = when (item.status) {
-                            "SUCCESS" -> ApexNeonGreen
+                            "SUCCESS" -> Color.Black
                             "ERROR" -> ApexCrimsonError
-                            else -> ApexAmberWarning
+                            else -> Color.Black
                         }
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(ApexObsidianBg)
+                                .background(Color.Transparent)
                                 .border(1.dp, ApexBorderDim, RoundedCornerShape(8.dp))
                                 .padding(10.dp)
                         ) {
@@ -1741,21 +1752,21 @@ fun OperationHistoryCard(
                                 Text(
                                     text = timeFormatter.format(Date(item.timestampMillis)),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = ApexTextMuted
+                                    color = Color.Black
                                 )
                             }
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = item.destinationPath,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = ApexCyberCyan,
+                                color = Color.Black,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = item.details,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = ApexTextSecondary
+                                color = Color.Black
                             )
                         }
                     }
@@ -1788,32 +1799,25 @@ fun ApexPrimaryOnOffControlCard(
 
     val operationStatusColor = when {
         !isDeviceVerified -> ApexCrimsonError
-        isSwitchOn -> ApexNeonGreen
-        else -> ApexTextSecondary
+        isSwitchOn -> Color.Black
+        else -> Color.Black
     }
 
     Surface(
-        color = ApexCardSurface,
+        color = Color.Transparent,
         shape = RoundedCornerShape(16.dp),
         modifier = Modifier
             .fillMaxWidth()
             .border(
                 width = 1.5.dp,
-                color = if (isSwitchOn) ApexNeonGreen else ApexBorderGlow,
+                color = ApexBorderGlow,
                 shape = RoundedCornerShape(16.dp)
             )
             .testTag("primary_on_off_control_card")
     ) {
         Column(
             modifier = Modifier
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            if (isSwitchOn) ApexMatrixContainer.copy(alpha = 0.55f) else ApexConsoleSurface,
-                            ApexCardSurface
-                        )
-                    )
-                )
+                .background(Color.Transparent)
                 .padding(18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -1827,14 +1831,14 @@ fun ApexPrimaryOnOffControlCard(
                     Icon(
                         imageVector = Icons.Default.RocketLaunch,
                         contentDescription = null,
-                        tint = if (isSwitchOn) ApexNeonGreen else ApexCyberCyan
+                        tint = Color.Black
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Column {
                         Text(
                             text = "APEX CONTROL",
                             style = MaterialTheme.typography.titleMedium,
-                            color = ApexTextPrimary,
+                            color = Color.Black,
                             fontWeight = FontWeight.ExtraBold
                         )
                         Text(
@@ -1853,10 +1857,10 @@ fun ApexPrimaryOnOffControlCard(
                     },
                     enabled = !isBusy && isDeviceVerified,
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.Black,
+                        checkedThumbColor = Color.White,
                         checkedTrackColor = ApexNeonGreen,
-                        uncheckedThumbColor = ApexTextSecondary,
-                        uncheckedTrackColor = ApexObsidianBg
+                        uncheckedThumbColor = Color.Black,
+                        uncheckedTrackColor = Color.Black.copy(alpha = 0.14f)
                     ),
                     modifier = Modifier.testTag("dashboard_master_on_off_switch")
                 )
@@ -1867,10 +1871,10 @@ fun ApexPrimaryOnOffControlCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(ApexObsidianBg)
+                    .background(Color.Transparent)
                     .border(
                         width = 1.dp,
-                        color = if (isSwitchOn) ApexNeonGreen else ApexBorderDim,
+                        color = ApexBorderDim,
                         shape = RoundedCornerShape(12.dp)
                     )
                     .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -1880,14 +1884,14 @@ fun ApexPrimaryOnOffControlCard(
                 Text(
                     text = "Operation Status",
                     style = MaterialTheme.typography.labelMedium,
-                    color = ApexTextSecondary
+                    color = Color.Black
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
                             .size(9.dp)
                             .clip(CircleShape)
-                            .background(operationStatusColor)
+                            .background(if (!isDeviceVerified) ApexCrimsonError else if (isSwitchOn) ApexNeonGreen else Color.Black.copy(alpha = 0.45f))
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
@@ -1900,7 +1904,7 @@ fun ApexPrimaryOnOffControlCard(
             }
 
             // Large Functional START / STOP Button
-            Button(
+            OutlinedButton(
                 onClick = {
                     if (isServiceActive) {
                         onPressStopService()
@@ -1909,29 +1913,30 @@ fun ApexPrimaryOnOffControlCard(
                     }
                 },
                 enabled = !isBusy && (deploymentEnabled || isServiceActive) && isDeviceVerified,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isServiceActive) ApexCrimsonError else ApexNeonGreen,
-                    contentColor = if (isServiceActive) Color.White else Color.Black
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = Color.Transparent,
+                    contentColor = Color.Black
+                ),
+                border = BorderStroke(
+                    width = 1.6.dp,
+                    color = if (isServiceActive) ApexCrimsonError else Color.Black
                 ),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(60.dp)
-                    .border(
-                        width = 1.5.dp,
-                        color = if (isServiceActive) ApexCrimsonError else ApexNeonGreen,
-                        shape = RoundedCornerShape(14.dp)
-                    )
                     .testTag("start_service_button")
             ) {
                 Icon(
                     imageVector = if (isServiceActive) Icons.Default.Stop else Icons.Default.PlayArrow,
                     contentDescription = null,
+                    tint = if (isServiceActive) ApexCrimsonError else Color.Black,
                     modifier = Modifier.size(22.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = if (isServiceActive) "STOP" else "START",
+                    color = Color.Black,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
@@ -1940,7 +1945,7 @@ fun ApexPrimaryOnOffControlCard(
             Text(
                 text = "Actual account unban status depends on the game publisher's decision.",
                 style = MaterialTheme.typography.labelSmall,
-                color = ApexTextMuted
+                color = Color.Black
             )
         }
     }
@@ -1968,29 +1973,29 @@ fun ApexAppFooter(
         Text(
             text = "APEX ID UNBAN VIP",
             style = MaterialTheme.typography.labelLarge,
-            color = ApexChampagneGold,
+            color = Color.Black,
             fontWeight = FontWeight.ExtraBold
         )
         Text(
             text = "Premium VIP Cybersecurity Terminal",
             style = MaterialTheme.typography.labelSmall,
-            color = ApexPrimaryEmerald,
+            color = Color.Black,
             fontWeight = FontWeight.SemiBold
         )
         Text(
             text = "AES-256-GCM • Shizuku IPC • SHA-256 Verified",
             style = MaterialTheme.typography.labelSmall,
-            color = ApexCyberCyan
+            color = Color.Black
         )
         Text(
             text = "Version: v$versionName",
             style = MaterialTheme.typography.labelSmall,
-            color = ApexTextSecondary
+            color = Color.Black
         )
         Text(
             text = "Copyright © 2026 APEX ID UNBAN VIP",
             style = MaterialTheme.typography.labelSmall,
-            color = ApexTextMuted
+            color = Color.Black
         )
     }
 }
@@ -2065,16 +2070,9 @@ fun ApexFullScreenTerminalConsole(
     }
 
     val statusColor = when (terminalSessionStatus) {
-        TerminalSessionStatus.OPEN_ID_SUCCESS,
-        TerminalSessionStatus.DEPLOYMENT_SUCCESS,
-        TerminalSessionStatus.UID_READY -> ApexPrimaryEmerald
         TerminalSessionStatus.RED_ALERT_COUNTDOWN,
         TerminalSessionStatus.DEPLOYMENT_FAILED -> ApexCrimsonError
-        TerminalSessionStatus.STOPPED,
-        TerminalSessionStatus.STOPPING,
-        TerminalSessionStatus.PROCESSING_10S,
-        TerminalSessionStatus.PROCESSING_UID -> ApexChampagneGold
-        else -> ApexCyberCyan
+        else -> Color.Black
     }
 
     Column(
@@ -2087,7 +2085,7 @@ fun ApexFullScreenTerminalConsole(
     ) {
         // 1. TERMINAL TOP BAR (Shizuku Status + Terminal Session Status + Quick Controls)
         Surface(
-            color = ApexConsoleSurface,
+            color = Color.Transparent,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
@@ -2110,8 +2108,8 @@ fun ApexFullScreenTerminalConsole(
                             modifier = Modifier
                                 .size(40.dp)
                                 .clip(CircleShape)
-                                .background(ApexMainBg)
-                                .border(1.5.dp, ApexChampagneGold, CircleShape)
+                                .background(Color.Transparent)
+                                .border(1.5.dp, Color.Black, CircleShape)
                                 .testTag("apex_header_emblem"),
                             contentAlignment = Alignment.Center
                         ) {
@@ -2131,14 +2129,14 @@ fun ApexFullScreenTerminalConsole(
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 13.sp,
-                                color = ApexChampagneGold
+                                color = Color.Black
                             )
                             Text(
                                 text = AdminConfig.FREE_FIRE_INDIA_HEADLINE,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 10.sp,
-                                color = ApexAmberWarning
+                                color = Color.Black
                             )
                             Text(
                                 text = "STATUS: $statusLabel",
@@ -2158,7 +2156,7 @@ fun ApexFullScreenTerminalConsole(
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 10.sp,
-                                    color = if (isAutoLockWarning) ApexCrimsonError else ApexLuxuryGold,
+                                    color = if (isAutoLockWarning) ApexCrimsonError else Color.Black,
                                     modifier = Modifier.testTag("terminal_auto_lock_countdown")
                                 )
                             }
@@ -2175,7 +2173,7 @@ fun ApexFullScreenTerminalConsole(
                             Icon(
                                 imageVector = Icons.Default.History,
                                 contentDescription = "Toggle Local Operation History",
-                                tint = if (showHistoryPanel) ApexPrimaryEmerald else ApexTextSecondary,
+                                tint = Color.Black,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -2188,7 +2186,7 @@ fun ApexFullScreenTerminalConsole(
                             Icon(
                                 imageVector = Icons.Default.Settings,
                                 contentDescription = "Toggle Safety Settings",
-                                tint = if (showSafetyPanel) ApexNeonGreen else ApexTextSecondary,
+                                tint = Color.Black,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -2201,7 +2199,7 @@ fun ApexFullScreenTerminalConsole(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.HelpOutline,
                                 contentDescription = "Shizuku Setup Guide",
-                                tint = ApexNeonGreen,
+                                tint = Color.Black,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -2213,10 +2211,10 @@ fun ApexFullScreenTerminalConsole(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF030604))
+                        .background(Color.Transparent)
                         .border(
                             width = 1.dp,
-                            color = if (shizukuState.isAuthorized) ApexNeonGreen.copy(alpha = 0.6f) else ApexAmberWarning,
+                            color = ApexBorderDim,
                             shape = RoundedCornerShape(8.dp)
                         )
                         .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -2228,7 +2226,7 @@ fun ApexFullScreenTerminalConsole(
                             modifier = Modifier
                                 .size(8.dp)
                                 .clip(CircleShape)
-                                .background(if (shizukuState.isAuthorized) ApexNeonGreen else ApexAmberWarning)
+                                .background(if (shizukuState.isAuthorized) ApexNeonGreen else Color.Black.copy(alpha = 0.45f))
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
@@ -2240,7 +2238,7 @@ fun ApexFullScreenTerminalConsole(
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (shizukuState.isAuthorized) ApexNeonGreen else ApexAmberWarning,
+                            color = Color.Black,
                             modifier = Modifier.testTag("terminal_shizuku_status_text")
                         )
                     }
@@ -2250,7 +2248,7 @@ fun ApexFullScreenTerminalConsole(
                         fontFamily = FontFamily.Monospace,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (isOverlayServiceRunning) ApexNeonGreen else ApexTextSecondary,
+                        color = Color.Black,
                         modifier = Modifier
                             .clickable { onToggleFloatingOverlay(!isOverlayServiceRunning) }
                             .padding(horizontal = 4.dp, vertical = 2.dp)
@@ -2264,8 +2262,8 @@ fun ApexFullScreenTerminalConsole(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(ApexAmberContainer.copy(alpha = 0.25f))
-                            .border(1.dp, ApexAmberWarning, RoundedCornerShape(8.dp))
+                            .background(Color.Transparent)
+                            .border(1.dp, ApexBorderGlow, RoundedCornerShape(8.dp))
                             .padding(10.dp)
                             .testTag("shizuku_authorization_prompt_card"),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -2274,25 +2272,26 @@ fun ApexFullScreenTerminalConsole(
                             text = "[!] SHIZUKU AUTHORIZATION PROMPT: Privileged file deployment is locked until Shizuku is connected and authorized.",
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,
-                            color = ApexAmberWarning,
+                            color = Color.Black,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = shizukuState.statusDetail,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 10.sp,
-                            color = ApexTextSecondary
+                            color = Color.Black
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Button(
+                            OutlinedButton(
                                 onClick = onConnectShizuku,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = ApexNeonGreen,
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = Color.Transparent,
                                     contentColor = Color.Black
                                 ),
+                                border = BorderStroke(1.3.dp, Color.Black),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                                 modifier = Modifier
                                     .weight(1f)
@@ -2302,13 +2301,14 @@ fun ApexFullScreenTerminalConsole(
                                 Text(
                                     text = "AUTHORIZE SHIZUKU",
                                     fontFamily = FontFamily.Monospace,
+                                    color = Color.Black,
                                     fontWeight = FontWeight.ExtraBold,
                                     fontSize = 11.sp
                                 )
                             }
                             OutlinedButton(
                                 onClick = onOpenShizukuApp,
-                                border = BorderStroke(1.dp, ApexCyberCyan),
+                                border = BorderStroke(1.dp, Color.Black),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                                 modifier = Modifier
                                     .weight(1f)
@@ -2320,7 +2320,7 @@ fun ApexFullScreenTerminalConsole(
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 11.sp,
-                                    color = ApexCyberCyan
+                                    color = Color.Black
                                 )
                             }
                             IconButton(
@@ -2332,7 +2332,7 @@ fun ApexFullScreenTerminalConsole(
                                 Icon(
                                     imageVector = Icons.Default.Refresh,
                                     contentDescription = "Refresh Shizuku",
-                                    tint = ApexNeonGreen,
+                                    tint = Color.Black,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -2344,7 +2344,7 @@ fun ApexFullScreenTerminalConsole(
 
         // 2. UID INPUT + SESSION TOKEN + SYNCHRONIZED WORKFLOW BANNERS
         Surface(
-            color = Color(0xFF070D09),
+            color = Color.Transparent,
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
@@ -2364,7 +2364,7 @@ fun ApexFullScreenTerminalConsole(
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 13.sp,
-                        color = ApexNeonGreen,
+                        color = Color.Black,
                         modifier = Modifier.testTag("enter_game_uid_label")
                     )
                     if (!validatedGameUid.isNullOrBlank()) {
@@ -2373,7 +2373,7 @@ fun ApexFullScreenTerminalConsole(
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp,
-                            color = ApexCyberCyan,
+                            color = Color.Black,
                             modifier = Modifier.testTag("active_uid_session_badge")
                         )
                     }
@@ -2392,7 +2392,7 @@ fun ApexFullScreenTerminalConsole(
                                 text = "Numeric UID (6-15 digits)",
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 12.sp,
-                                color = ApexTextMuted
+                                color = Color.Black.copy(alpha = 0.55f)
                             )
                         },
                         singleLine = true,
@@ -2403,28 +2403,29 @@ fun ApexFullScreenTerminalConsole(
                         keyboardActions = KeyboardActions(onDone = { onSubmitUid() }),
                         textStyle = MaterialTheme.typography.bodyMedium.copy(
                             fontFamily = FontFamily.Monospace,
-                            color = ApexNeonGreen,
+                            color = Color.Black,
                             fontWeight = FontWeight.Bold
                         ),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = ApexNeonGreen,
+                            focusedBorderColor = Color.Black,
                             unfocusedBorderColor = ApexBorderDim,
-                            focusedContainerColor = Color(0xFF030604),
-                            unfocusedContainerColor = Color(0xFF030604),
-                            cursorColor = ApexNeonGreen
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            cursorColor = Color.Black
                         ),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("uid_input_field")
                     )
 
-                    Button(
+                    OutlinedButton(
                         onClick = onSubmitUid,
                         enabled = countdownSecondsRemaining == null,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = ApexNeonGreen,
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color.Transparent,
                             contentColor = Color.Black
                         ),
+                        border = BorderStroke(1.4.dp, Color.Black),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .height(54.dp)
@@ -2437,6 +2438,7 @@ fun ApexFullScreenTerminalConsole(
                                 "SUBMIT UID"
                             },
                             fontFamily = FontFamily.Monospace,
+                            color = Color.Black,
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 12.sp
                         )
@@ -2460,15 +2462,15 @@ fun ApexFullScreenTerminalConsole(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF0A1910))
-                            .border(1.dp, ApexNeonGreen, RoundedCornerShape(8.dp))
+                            .background(Color.Transparent)
+                            .border(1.dp, Color.Black, RoundedCornerShape(8.dp))
                             .padding(10.dp)
                             .testTag("uid_countdown_banner"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         CircularProgressIndicator(
-                            color = ApexNeonGreen,
+                            color = Color.Black,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(18.dp)
                         )
@@ -2478,13 +2480,13 @@ fun ApexFullScreenTerminalConsole(
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = ApexNeonGreen
+                                color = Color.Black
                             )
                             Text(
                                 text = "Verifying local session descriptor & cryptographic binding...",
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 10.sp,
-                                color = ApexTextSecondary
+                                color = Color.Black
                             )
                         }
                     }
@@ -2496,8 +2498,8 @@ fun ApexFullScreenTerminalConsole(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF09140E))
-                            .border(1.dp, ApexCyberCyan, RoundedCornerShape(8.dp))
+                            .background(Color.Transparent)
+                            .border(1.dp, ApexBorderGlow, RoundedCornerShape(8.dp))
                             .padding(10.dp)
                             .testTag("session_token_banner"),
                         verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -2507,14 +2509,14 @@ fun ApexFullScreenTerminalConsole(
                             fontFamily = FontFamily.Monospace,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = ApexCyberCyan
+                            color = Color.Black
                         )
                         Text(
                             text = generatedSimulationCode ?: "",
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = ApexNeonGreen
+                            color = Color.Black
                         )
                     }
                 }
@@ -2529,8 +2531,8 @@ fun ApexFullScreenTerminalConsole(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF07150D))
-                            .border(1.2.dp, ApexNeonGreen, RoundedCornerShape(8.dp))
+                            .background(Color.Transparent)
+                            .border(1.2.dp, Color.Black, RoundedCornerShape(8.dp))
                             .padding(10.dp)
                             .testTag("terminal_processing_10s_banner"),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -2545,20 +2547,20 @@ fun ApexFullScreenTerminalConsole(
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = ApexNeonGreen
+                                color = Color.Black
                             )
                             Text(
                                 text = "${remaining}s REMAINING",
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = ApexCyberCyan
+                                color = Color.Black
                             )
                         }
                         LinearProgressIndicator(
                             progress = { progressFraction },
                             color = ApexNeonGreen,
-                            trackColor = Color(0xFF020604),
+                            trackColor = Color.Black.copy(alpha = 0.16f),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(6.dp)
@@ -2576,7 +2578,7 @@ fun ApexFullScreenTerminalConsole(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF28040A).copy(alpha = alertPulseAlpha))
+                            .background(Color.Transparent)
                             .border(1.8.dp, ApexCrimsonError.copy(alpha = alertPulseAlpha), RoundedCornerShape(8.dp))
                             .padding(12.dp)
                             .testTag("terminal_red_alert_banner"),
@@ -2595,13 +2597,13 @@ fun ApexFullScreenTerminalConsole(
                             fontFamily = FontFamily.Monospace,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = Color.White
+                            color = Color.Black
                         )
                         Text(
                             text = "SYNCHRONIZING KERNEL STREAM & INTEGRITY LOCK (*ALERT BEEP*)",
                             fontFamily = FontFamily.Monospace,
                             fontSize = 9.sp,
-                            color = ApexAmberWarning
+                            color = Color.Black
                         )
                     }
                 }
@@ -2615,8 +2617,8 @@ fun ApexFullScreenTerminalConsole(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF082212))
-                            .border(1.8.dp, ApexNeonGreen, RoundedCornerShape(8.dp))
+                            .background(Color.Transparent)
+                            .border(1.8.dp, Color.Black, RoundedCornerShape(8.dp))
                             .padding(12.dp)
                             .testTag("terminal_open_id_success_banner"),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -2627,28 +2629,28 @@ fun ApexFullScreenTerminalConsole(
                             fontFamily = FontFamily.Monospace,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = ApexNeonGreen
+                            color = Color.Black
                         )
                         Text(
                             text = "LOCAL WORKFLOW STATUS: VERIFIED (SHA-256 INTEGRITY CONFIRMED)",
                             fontFamily = FontFamily.Monospace,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = ApexCyberCyan
+                            color = Color.Black
                         )
                     }
                 }
             }
         }
 
-        // 3. LIVE GREEN MONOSPACE COMMAND OUTPUT TERMINAL
+        // 3. LIVE TRANSPARENT MONOSPACE COMMAND OUTPUT TERMINAL
         Surface(
-            color = Color(0xFF020403),
+            color = Color.Transparent,
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .border(1.2.dp, ApexNeonGreen.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                .border(1.2.dp, ApexBorderGlow, RoundedCornerShape(12.dp))
                 .testTag("terminal_output_box")
         ) {
             Column(
@@ -2667,7 +2669,7 @@ fun ApexFullScreenTerminalConsole(
                         fontFamily = FontFamily.Monospace,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = ApexNeonGreen
+                        color = Color.Black
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
@@ -2675,7 +2677,7 @@ fun ApexFullScreenTerminalConsole(
                             fontFamily = FontFamily.Monospace,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = ApexCyberCyan,
+                            color = Color.Black,
                             modifier = Modifier
                                 .clickable { onClearTerminalLogs() }
                                 .padding(horizontal = 4.dp, vertical = 2.dp)
@@ -2686,7 +2688,7 @@ fun ApexFullScreenTerminalConsole(
                             fontFamily = FontFamily.Monospace,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = ApexTextSecondary,
+                            color = Color.Black,
                             modifier = Modifier
                                 .clickable { onLogoutSession() }
                                 .padding(horizontal = 4.dp, vertical = 2.dp)
@@ -2699,10 +2701,10 @@ fun ApexFullScreenTerminalConsole(
 
                 // File & Destination summary line inside terminal
                 Text(
-                    text = "SOURCE: ${selectedSourceFile?.displayName ?: "localConfig.json"} (${selectedSourceFile?.sizeBytes ?: 0L} B) | DEST: $destinationPath",
+                    text = "SOURCE: ${AdminConfig.PROTECTED_PAYLOAD_DISPLAY_LABEL} (${selectedSourceFile?.sizeBytes ?: 0L} B) | DEST: $destinationPath",
                     fontFamily = FontFamily.Monospace,
                     fontSize = 10.sp,
-                    color = ApexCyberCyan,
+                    color = Color.Black,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -2716,12 +2718,8 @@ fun ApexFullScreenTerminalConsole(
                 ) {
                     terminalLogLines.forEach { line ->
                         val lineColor = when (line.type) {
-                            TerminalLineType.COMMAND -> ApexNeonGreen
-                            TerminalLineType.INFO -> Color(0xFF7BFF9E)
-                            TerminalLineType.SUCCESS -> ApexNeonGreen
-                            TerminalLineType.WARNING -> ApexAmberWarning
                             TerminalLineType.ERROR -> ApexCrimsonError
-                            TerminalLineType.DIAGNOSTIC -> ApexCyberCyan
+                            else -> Color.Black
                         }
                         Text(
                             text = "[${timeFormatter.format(Date(line.timestampMillis))}] ${line.text}",
@@ -2740,7 +2738,7 @@ fun ApexFullScreenTerminalConsole(
                             text = "> $operationProgressText",
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,
-                            color = ApexNeonGreen,
+                            color = Color.Black,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -2779,7 +2777,7 @@ fun ApexFullScreenTerminalConsole(
 
         // 4. PROMINENT START & STOP COMMAND BAR
         Surface(
-            color = Color(0xFF070D09),
+            color = Color.Transparent,
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
@@ -2794,67 +2792,69 @@ fun ApexFullScreenTerminalConsole(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     // START COMMAND BUTTON
-                    Button(
+                    OutlinedButton(
                         onClick = onStartCommand,
                         enabled = shizukuState.isAuthorized && !isBusy,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = ApexNeonGreen,
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color.Transparent,
                             contentColor = Color.Black,
-                            disabledContainerColor = Color(0xFF142419),
-                            disabledContentColor = ApexTextMuted
+                            disabledContainerColor = Color.Transparent,
+                            disabledContentColor = Color.Black.copy(alpha = 0.45f)
+                        ),
+                        border = BorderStroke(
+                            width = 1.5.dp,
+                            color = if (shizukuState.isAuthorized) Color.Black else ApexBorderDim
                         ),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(52.dp)
-                            .border(
-                                width = 1.5.dp,
-                                color = if (shizukuState.isAuthorized) ApexNeonGreen else ApexBorderDim,
-                                shape = RoundedCornerShape(10.dp)
-                            )
                             .testTag("start_service_button")
                     ) {
                         Icon(
                             imageVector = Icons.Default.PlayArrow,
                             contentDescription = "START Command",
+                            tint = Color.Black,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "START",
                             fontFamily = FontFamily.Monospace,
+                            color = Color.Black,
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 16.sp
                         )
                     }
 
                     // PROMINENT STOP COMMAND BUTTON
-                    Button(
+                    OutlinedButton(
                         onClick = onStopCommand,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = ApexCrimsonError,
-                            contentColor = Color.White
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = Color.Black
+                        ),
+                        border = BorderStroke(
+                            width = 1.5.dp,
+                            color = ApexCrimsonError
                         ),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(52.dp)
-                            .border(
-                                width = 1.5.dp,
-                                color = ApexCrimsonError,
-                                shape = RoundedCornerShape(10.dp)
-                            )
                             .testTag("stop_service_button")
                     ) {
                         Icon(
                             imageVector = Icons.Default.Stop,
                             contentDescription = "STOP Command",
+                            tint = ApexCrimsonError,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "STOP",
                             fontFamily = FontFamily.Monospace,
+                            color = Color.Black,
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 16.sp
                         )
@@ -2876,7 +2876,7 @@ fun ApexFullScreenTerminalConsole(
                         },
                         fontFamily = FontFamily.Monospace,
                         fontSize = 10.sp,
-                        color = if (!shizukuState.isAuthorized) ApexAmberWarning else ApexTextSecondary,
+                        color = Color.Black,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -2886,7 +2886,7 @@ fun ApexFullScreenTerminalConsole(
                         text = "v$versionName",
                         fontFamily = FontFamily.Monospace,
                         fontSize = 10.sp,
-                        color = ApexTextMuted
+                        color = Color.Black
                     )
                 }
             }

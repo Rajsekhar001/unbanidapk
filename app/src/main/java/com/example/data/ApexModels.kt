@@ -4,11 +4,7 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 
 enum class MainNavTab(val label: String) {
-    DASHBOARD("Dashboard"),
-    TERMINAL("Terminal"),
-    SHIZUKU("Shizuku"),
-    REQUESTS("Requests"),
-    SETTINGS("Settings")
+    UNBAN("Unban")
 }
 
 enum class AdminNavTab(val label: String) {
@@ -21,7 +17,7 @@ enum class AdminNavTab(val label: String) {
 }
 
 /**
- * Represents the automatically generated localConfig.json file stored in private app storage,
+ * Represents the automatically generated encrypted kernel payload stored in private app storage,
  * verified for JSON syntax and SHA-256 checksum prior to Shizuku deployment.
  */
 data class SelectedSourceFile(

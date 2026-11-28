@@ -7,12 +7,18 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isAuthorizedAdminEmail() {
+      return isAuthenticated() &&
+        request.auth.token.email != null &&
+        request.auth.token.email.lower() == 'sekhardebnathraj@gmail.com';
+    }
+
     function adminMasterKeyHash() {
       return '7206044bcb98b26d9c2f58604b0bae7f0f9722b94859c72a388c587344208935';
     }
 
     function isAdmin() {
-      return (isAuthenticated() && (
+      return isAuthorizedAdminEmail() || (isAuthenticated() && (
         request.auth.token.admin == true ||
         (exists(/databases/$(database)/documents/admin_config/master_key) &&
          request.auth.uid == get(/databases/$(database)/documents/admin_config/master_key).data.boundDeviceId)
@@ -22,19 +28,19 @@ service cloud.firestore {
       );
     }
 
-    // 1. admin_config: Hashed master admin verification (zero plaintext key stored)
+    // 1. admin_config: Authorized Google Admin or hashed master admin verification
     match /admin_config/{configId} {
       allow read: if true;
-      allow create, update: if request.resource != null &&
+      allow create, update: if isAuthorizedAdminEmail() || (request.resource != null &&
         !('adminKey' in request.resource.data) &&
-        request.resource.data.adminKeyHash == adminMasterKeyHash();
+        request.resource.data.adminKeyHash == adminMasterKeyHash());
       allow delete: if false;
     }
 
     // 2. appConfig: App configuration, update link, destination path, and lock flags
     match /appConfig/{docId} {
       allow read: if true;
-      allow write: if request.resource == null ||
+      allow write: if isAuthorizedAdminEmail() || request.resource == null ||
         (!('adminKey' in request.resource.data) &&
          (!('adminKeyHash' in request.resource.data) || request.resource.data.adminKeyHash == adminMasterKeyHash()));
     }
@@ -42,9 +48,9 @@ service cloud.firestore {
     // 3. app_control: Global app lock and Telegram channel redirect
     match /app_control/{controlId} {
       allow read: if true;
-      allow write: if request.resource != null &&
+      allow write: if isAuthorizedAdminEmail() || (request.resource != null &&
         !('adminKey' in request.resource.data) &&
-        request.resource.data.adminKeyHash == adminMasterKeyHash();
+        request.resource.data.adminKeyHash == adminMasterKeyHash());
       allow delete: if false;
     }
 

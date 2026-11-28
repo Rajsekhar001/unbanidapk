@@ -78,7 +78,7 @@ fun AdminUidRequestsSection(
         Text(
             text = "UID REQUEST MANAGEMENT (${filtered.size})",
             style = MaterialTheme.typography.titleSmall,
-            color = ApexChampagneGold,
+            color = Color.Black,
             fontWeight = FontWeight.ExtraBold
         )
 
@@ -89,12 +89,14 @@ fun AdminUidRequestsSection(
             placeholder = { Text("e.g. Verified in queue / Invalid UID") },
             singleLine = true,
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = ApexPrimaryEmerald,
-                unfocusedBorderColor = ApexBorder,
-                focusedTextColor = ApexTextPrimary,
-                unfocusedTextColor = ApexTextPrimary,
-                focusedContainerColor = ApexMainBg,
-                unfocusedContainerColor = ApexMainBg
+                focusedBorderColor = Color.Black,
+                unfocusedBorderColor = Color.Black.copy(alpha = 0.45f),
+                focusedTextColor = Color.Black,
+                unfocusedTextColor = Color.Black,
+                focusedLabelColor = Color.Black,
+                unfocusedLabelColor = Color.Black.copy(alpha = 0.72f),
+                focusedContainerColor = Color.Transparent,
+                unfocusedContainerColor = Color.Transparent
             ),
             modifier = Modifier.fillMaxWidth()
         )
@@ -109,12 +111,18 @@ fun AdminUidRequestsSection(
                 FilterChip(
                     selected = filterStatus == mode,
                     onClick = { filterStatus = mode },
-                    label = { Text(mode, fontSize = 11.sp) },
+                    label = { Text(mode, fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = filterStatus == mode,
+                        borderColor = Color.Black.copy(alpha = 0.45f),
+                        selectedBorderColor = Color.Black
+                    ),
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = ApexPrimaryEmerald,
-                        selectedLabelColor = ApexMainBg,
-                        containerColor = ApexElevatedBg,
-                        labelColor = ApexTextPrimary
+                        selectedContainerColor = Color.Black.copy(alpha = 0.14f),
+                        selectedLabelColor = Color.Black,
+                        containerColor = Color.Transparent,
+                        labelColor = Color.Black
                     )
                 )
             }
@@ -122,34 +130,30 @@ fun AdminUidRequestsSection(
 
         if (filtered.isEmpty()) {
             Surface(
-                color = ApexElevatedBg,
+                color = Color.Transparent,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, ApexBorder, RoundedCornerShape(12.dp))
+                    .border(1.dp, Color.Black.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
             ) {
                 Text(
                     text = "No UID requests match filter '$filterStatus'.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = ApexTextSecondary,
+                    color = Color.Black.copy(alpha = 0.8f),
                     modifier = Modifier.padding(14.dp)
                 )
             }
         } else {
             filtered.forEach { req ->
-                val accent = when (req.statusEnum) {
-                    UidRequestStatus.PENDING -> ApexLuxuryGold
-                    UidRequestStatus.PROCESSING -> ApexCyanAccent
-                    UidRequestStatus.COMPLETED -> ApexPrimaryEmerald
-                    UidRequestStatus.REJECTED -> ApexDangerRed
-                }
+                val isRejected = req.statusEnum == UidRequestStatus.REJECTED
+                val borderAccent = if (isRejected) ApexDangerRed else Color.Black.copy(alpha = 0.6f)
 
                 Surface(
-                    color = ApexCardBg,
+                    color = Color.Transparent,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, accent.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+                        .border(1.dp, borderAccent, RoundedCornerShape(14.dp))
                         .testTag("admin_uid_card_${req.requestId}")
                 ) {
                     Column(
@@ -165,32 +169,33 @@ fun AdminUidRequestsSection(
                                 text = "UID: ${req.uid}",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontFamily = FontFamily.Monospace,
-                                color = ApexTextPrimary,
+                                color = Color.Black,
                                 fontWeight = FontWeight.ExtraBold
                             )
                             Text(
                                 text = req.statusEnum.label,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = FontFamily.Monospace,
-                                color = accent,
+                                color = if (isRejected) ApexDangerRed else Color.Black,
                                 fontWeight = FontWeight.ExtraBold
                             )
                         }
                         Text(
                             text = "Device: ${req.deviceId.take(14)} • Req: ${req.requestId}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = ApexTextSecondary
+                            color = Color.Black.copy(alpha = 0.8f)
                         )
                         Text(
                             text = "Submitted: ${AdminConfig.formatTimestampDate(req.createdAtMillis)}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = ApexTextMuted
+                            color = Color.Black.copy(alpha = 0.72f)
                         )
                         if (req.note.isNotBlank()) {
                             Text(
                                 text = "Note: ${req.note}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = ApexChampagneGold
+                                color = Color.Black,
+                                fontWeight = FontWeight.Medium
                             )
                         }
 
@@ -202,24 +207,30 @@ fun AdminUidRequestsSection(
                         ) {
                             UidRequestStatus.entries.forEach { target ->
                                 val isCurrent = req.statusEnum == target
-                                val btnColor = when (target) {
-                                    UidRequestStatus.PENDING -> ApexLuxuryGold
-                                    UidRequestStatus.PROCESSING -> ApexCyanAccent
-                                    UidRequestStatus.COMPLETED -> ApexPrimaryEmerald
-                                    UidRequestStatus.REJECTED -> ApexDangerRed
+                                val btnBorderColor = if (target == UidRequestStatus.REJECTED) {
+                                    ApexDangerRed
+                                } else {
+                                    Color.Black
                                 }
                                 if (isCurrent) {
-                                    Button(
+                                    OutlinedButton(
                                         onClick = {},
                                         enabled = false,
-                                        colors = ButtonDefaults.buttonColors(
-                                            disabledContainerColor = btnColor.copy(alpha = 0.25f),
-                                            disabledContentColor = btnColor
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = Color.Black.copy(alpha = 0.10f),
+                                            disabledContainerColor = Color.Black.copy(alpha = 0.10f),
+                                            disabledContentColor = Color.Black
                                         ),
+                                        border = BorderStroke(1.5.dp, btnBorderColor),
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                                         modifier = Modifier.height(40.dp)
                                     ) {
-                                        Text(target.label, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                                        Text(
+                                            text = target.label,
+                                            color = if (target == UidRequestStatus.REJECTED) ApexDangerRed else Color.Black,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
                                     }
                                 } else {
                                     OutlinedButton(
@@ -231,7 +242,14 @@ fun AdminUidRequestsSection(
                                             )
                                         },
                                         enabled = !isBusy,
-                                        border = BorderStroke(1.dp, btnColor),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = Color.Transparent,
+                                            contentColor = Color.Black
+                                        ),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (target == UidRequestStatus.REJECTED) ApexDangerRed else Color.Black.copy(alpha = 0.6f)
+                                        ),
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                                         modifier = Modifier
                                             .height(40.dp)
@@ -239,7 +257,7 @@ fun AdminUidRequestsSection(
                                     ) {
                                         Text(
                                             text = target.label,
-                                            color = btnColor,
+                                            color = if (target == UidRequestStatus.REJECTED) ApexDangerRed else Color.Black,
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -269,7 +287,7 @@ fun AdminSecurityLogsSection(
         Text(
             text = "SECURITY & DEPLOYMENT AUDIT LOGS",
             style = MaterialTheme.typography.titleSmall,
-            color = ApexChampagneGold,
+            color = Color.Black,
             fontWeight = FontWeight.ExtraBold
         )
 
@@ -281,12 +299,18 @@ fun AdminSecurityLogsSection(
                 FilterChip(
                     selected = logSourceFilter == key,
                     onClick = { logSourceFilter = key },
-                    label = { Text(label, fontSize = 11.sp) },
+                    label = { Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = logSourceFilter == key,
+                        borderColor = Color.Black.copy(alpha = 0.45f),
+                        selectedBorderColor = Color.Black
+                    ),
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = ApexChampagneGold,
-                        selectedLabelColor = ApexMainBg,
-                        containerColor = ApexElevatedBg,
-                        labelColor = ApexTextPrimary
+                        selectedContainerColor = Color.Black.copy(alpha = 0.14f),
+                        selectedLabelColor = Color.Black,
+                        containerColor = Color.Transparent,
+                        labelColor = Color.Black
                     )
                 )
             }
@@ -297,21 +321,18 @@ fun AdminSecurityLogsSection(
                 Text(
                     text = "No security audit events recorded yet.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = ApexTextMuted
+                    color = Color.Black.copy(alpha = 0.72f)
                 )
             } else {
                 securityLogs.take(40).forEach { log ->
-                    val severityColor = when (log.severity.uppercase()) {
-                        "CRITICAL" -> ApexDangerRed
-                        "WARNING" -> ApexLuxuryGold
-                        else -> ApexPrimaryEmerald
-                    }
+                    val isCritical = log.severity.equals("CRITICAL", ignoreCase = true)
+                    val borderStrokeColor = if (isCritical) ApexDangerRed else Color.Black.copy(alpha = 0.45f)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(ApexMainBg)
-                            .border(1.dp, severityColor.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                            .background(Color.Transparent)
+                            .border(1.dp, borderStrokeColor, RoundedCornerShape(10.dp))
                             .padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
@@ -323,26 +344,26 @@ fun AdminSecurityLogsSection(
                                 text = "[${log.severity}] ${log.eventType}",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = FontFamily.Monospace,
-                                color = severityColor,
+                                color = if (isCritical) ApexDangerRed else Color.Black,
                                 fontWeight = FontWeight.ExtraBold
                             )
                             Text(
                                 text = AdminConfig.formatTimestampDate(log.timestampMillis),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = ApexTextMuted
+                                color = Color.Black.copy(alpha = 0.72f)
                             )
                         }
                         Text(
                             text = log.summary,
                             style = MaterialTheme.typography.bodySmall,
-                            color = ApexTextPrimary
+                            color = Color.Black
                         )
                         if (log.deviceId.isNotBlank()) {
                             Text(
                                 text = "Device: ${log.deviceId.take(16)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = FontFamily.Monospace,
-                                color = ApexCyanAccent
+                                color = Color.Black.copy(alpha = 0.8f)
                             )
                         }
                     }
@@ -353,7 +374,7 @@ fun AdminSecurityLogsSection(
                 Text(
                     text = "No cloud deployment logs recorded yet.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = ApexTextMuted
+                    color = Color.Black.copy(alpha = 0.72f)
                 )
             } else {
                 cloudLogs.take(40).forEach { log ->
@@ -363,8 +384,12 @@ fun AdminSecurityLogsSection(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(ApexMainBg)
-                            .border(1.dp, ApexGoldBorder.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                            .background(Color.Transparent)
+                            .border(
+                                1.dp,
+                                if (isErr) ApexDangerRed.copy(alpha = 0.7f) else Color.Black.copy(alpha = 0.45f),
+                                RoundedCornerShape(10.dp)
+                            )
                             .padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
@@ -375,19 +400,19 @@ fun AdminSecurityLogsSection(
                             Text(
                                 text = "[${log.operation}] ${log.status}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (isErr) ApexDangerRed else ApexPrimaryEmerald,
+                                color = if (isErr) ApexDangerRed else Color.Black,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = AdminConfig.formatTimestampDate(log.timestampMillis),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = ApexTextMuted
+                                color = Color.Black.copy(alpha = 0.72f)
                             )
                         }
                         Text(
                             text = "Device: ${log.deviceId.take(14)} • Key: ${log.licenseId.ifBlank { "—" }}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = ApexCyanAccent
+                            color = Color.Black.copy(alpha = 0.8f)
                         )
                         if (log.errorMessage.isNotBlank()) {
                             Text(

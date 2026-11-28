@@ -47,6 +47,8 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
     val coordinator: ApexFileCoordinator = ApexFileCoordinator.getInstance(application)
 
     val shizukuState: StateFlow<ShizukuConnectionState> = coordinator.shizukuState
+    val isRootModeActive: StateFlow<Boolean> = coordinator.isRootModeActive
+    val shizukuPermissionDeniedEvent: StateFlow<Long> = coordinator.shizukuPermissionDeniedEvent
     val selectedSourceFile: StateFlow<SelectedSourceFile?> = coordinator.selectedSourceFile
     val destinationPath: StateFlow<String> = coordinator.destinationPath
     val validationState: StateFlow<DestinationValidationState> = coordinator.validationState
@@ -99,6 +101,10 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
     val encryptionSecurityStatus: StateFlow<EncryptionSecurityStatus> = coordinator.encryptionSecurityStatus
     val firebaseDiagnostics: StateFlow<FirebaseDiagnosticsState> = coordinator.firebaseDiagnosticsState
     val githubSyncStatus: StateFlow<String> = coordinator.githubSyncStatus
+    val shouldPlayLoginSong: StateFlow<Boolean> = coordinator.shouldPlayLoginSong
+    val loginSongTriggerCount: StateFlow<Long> = coordinator.loginSongTriggerCount
+    val postLoginPermissionTrigger: StateFlow<Long> = coordinator.postLoginPermissionTrigger
+    val shouldShowRootUserPrompt: StateFlow<Boolean> = coordinator.shouldShowRootUserPrompt
 
     val enteredGameUid: StateFlow<String> = coordinator.enteredGameUid
     val validatedGameUid: StateFlow<String?> = coordinator.validatedGameUid
@@ -117,7 +123,7 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
             initialValue = emptyList()
         )
 
-    private val _selectedMainTab = MutableStateFlow(MainNavTab.DASHBOARD)
+    private val _selectedMainTab = MutableStateFlow(MainNavTab.UNBAN)
     val selectedMainTab: StateFlow<MainNavTab> = _selectedMainTab.asStateFlow()
 
     private val _selectedAdminTab = MutableStateFlow(AdminNavTab.DASHBOARD)
@@ -144,6 +150,9 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
     private val _adminStatusMessage = MutableStateFlow<String?>(null)
     val adminStatusMessage: StateFlow<String?> = _adminStatusMessage.asStateFlow()
 
+    private val _voiceCueEvent = MutableStateFlow<Pair<Long, ApexVoiceCue>?>(null)
+    val voiceCueEvent: StateFlow<Pair<Long, ApexVoiceCue>?> = _voiceCueEvent.asStateFlow()
+
     init {
         refreshSystemStates()
         viewModelScope.launch {
@@ -154,6 +163,23 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+    }
+
+    fun triggerVoiceCue(cue: ApexVoiceCue) {
+        _voiceCueEvent.value = System.nanoTime() to cue
+    }
+
+    fun onFloatPermissionClicked() {
+        triggerVoiceCue(ApexVoiceCue.FLOAT_PERMISSION)
+    }
+
+    fun onUidInputBoxClicked() {
+        triggerVoiceCue(ApexVoiceCue.UID_SUBMIT_BOX)
+    }
+
+    fun onStartUnbanClicked() {
+        coordinator.stopLoginSong()
+        triggerVoiceCue(ApexVoiceCue.END_SMS)
     }
 
     fun selectMainTab(tab: MainNavTab) {
@@ -184,27 +210,38 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
                 is LicenseActivationResult.Activated -> {
                     _licenseActivationMessage.value = "ACCESS KEY AUTHENTICATED"
                     _licenseActivationIsError.value = false
+                    triggerVoiceCue(ApexVoiceCue.WELCOME)
                 }
                 is LicenseActivationResult.InvalidOrNotFound -> {
                     _licenseActivationMessage.value = "INVALID ACCESS KEY"
                     _licenseActivationIsError.value = true
+                    triggerVoiceCue(ApexVoiceCue.WRONG_KEY)
                 }
                 is LicenseActivationResult.Revoked -> {
-                    _licenseActivationMessage.value = "DEVICE ACCESS REVOKED BY ADMIN"
+                    _licenseActivationMessage.value = "DEVICE OR KEY REVOKED BY ADMIN"
                     _licenseActivationIsError.value = true
+                    triggerVoiceCue(ApexVoiceCue.WRONG_KEY)
+                }
+                is LicenseActivationResult.Disabled -> {
+                    _licenseActivationMessage.value = "ACCESS KEY DISABLED BY ADMIN"
+                    _licenseActivationIsError.value = true
+                    triggerVoiceCue(ApexVoiceCue.WRONG_KEY)
+                }
+                is LicenseActivationResult.Expired -> {
+                    _licenseActivationMessage.value = "ACCESS KEY EXPIRED"
+                    _licenseActivationIsError.value = true
+                    triggerVoiceCue(ApexVoiceCue.WRONG_KEY)
                 }
                 is LicenseActivationResult.Error -> {
                     val msg = res.message.trim()
-                    _licenseActivationMessage.value = if (msg.contains("LOCKED", ignoreCase = true)) {
-                        msg
-                    } else {
-                        "CONNECTION ERROR – TRY AGAIN"
-                    }
+                    _licenseActivationMessage.value = msg.ifEmpty { "CONNECTION ERROR – TRY AGAIN" }
                     _licenseActivationIsError.value = true
+                    triggerVoiceCue(ApexVoiceCue.WRONG_KEY)
                 }
                 else -> {
                     _licenseActivationMessage.value = "INVALID ACCESS KEY"
                     _licenseActivationIsError.value = true
+                    triggerVoiceCue(ApexVoiceCue.WRONG_KEY)
                 }
             }
         }
@@ -220,6 +257,10 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
         _licenseActivationMessage.value = "Logged out of license session."
         _licenseActivationIsError.value = false
         coordinator.logoutCurrentLicenseSession()
+    }
+
+    fun stopLoginSong() {
+        coordinator.stopLoginSong()
     }
 
     fun removeFileAndExitOnExpiredScreen() {
@@ -247,27 +288,48 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun verifyAdminKeyFromFirebase(enteredKey: String) {
+        completeAdminGoogleSignIn()
+    }
+
+    fun completeAdminGoogleSignIn(onUnauthorized: () -> Unit = {}) {
         viewModelScope.launch {
-            _adminStatusMessage.value = "Verifying Admin Key from Firebase..."
-            when (val res = coordinator.verifyAdminKeyFromFirebase(enteredKey)) {
+            _adminStatusMessage.value = "Verifying Google Admin account (${AdminConfig.AUTHORIZED_ADMIN_EMAIL})..."
+            when (val res = coordinator.verifyAdminGoogleSignIn()) {
                 is FirebaseKeyVerificationResult.Verified -> {
                     _adminStatusMessage.value =
-                        "VERIFIED: APEX CONTROL CENTER unlocked & bound to this device."
+                        "VERIFIED: ${AdminConfig.AUTHORIZED_ADMIN_EMAIL} unlocked APEX CONTROL CENTER."
+                }
+                is FirebaseKeyVerificationResult.InvalidKey -> {
+                    _isAdminConsoleVisible.value = false
+                    _adminStatusMessage.value =
+                        "ACCESS DENIED: Only ${AdminConfig.AUTHORIZED_ADMIN_EMAIL} is authorized."
+                    onUnauthorized()
                 }
                 is FirebaseKeyVerificationResult.DeviceAlreadyBound -> {
                     _isAdminConsoleVisible.value = false
                     _adminStatusMessage.value =
-                        "ACCESS DENIED: Admin Panel is permanently bound to the owner device."
-                }
-                is FirebaseKeyVerificationResult.InvalidKey -> {
-                    _adminStatusMessage.value =
-                        "ACCESS DENIED: Invalid Admin Key. Only the Firebase-authorized owner key is accepted."
+                        "ACCESS DENIED: Admin session restricted."
+                    onUnauthorized()
                 }
                 is FirebaseKeyVerificationResult.Error -> {
-                    _adminStatusMessage.value = "FIREBASE ERROR: ${res.message}"
+                    _isAdminConsoleVisible.value = false
+                    _adminStatusMessage.value = res.message
+                    if (res.message.contains("ACCESS DENIED", ignoreCase = true) ||
+                        res.message.contains("Only ", ignoreCase = true)
+                    ) {
+                        onUnauthorized()
+                    }
                 }
             }
         }
+    }
+
+    fun syncAdminGoogleAuth() {
+        coordinator.syncAdminGoogleAuthState()
+    }
+
+    fun onAdminSignInError(message: String) {
+        _adminStatusMessage.value = message
     }
 
     fun generateAdminLicenseKeys(
@@ -589,7 +651,7 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
         telegramButtonText: String
     ) {
         viewModelScope.launch {
-            _adminStatusMessage.value = "Verifying Key in Firebase & Sending Global Wipe command..."
+            _adminStatusMessage.value = "Sending Global Wipe command to Firebase..."
             val res = coordinator.triggerAdminGlobalWipe(
                 lockTitle = lockTitle,
                 lockMessage = lockMessage,
@@ -613,7 +675,7 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
         telegramButtonText: String
     ) {
         viewModelScope.launch {
-            _adminStatusMessage.value = "Verifying Key in Firebase & Unlocking app..."
+            _adminStatusMessage.value = "Unlocking app in Firebase..."
             val res = coordinator.triggerAdminUnlockApp(
                 telegramUrl = telegramUrl,
                 lockTitle = lockTitle,
@@ -655,6 +717,18 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
 
     fun connectShizuku() {
         coordinator.connectShizuku()
+    }
+
+    fun setRootUserModeChoice(isRootUser: Boolean) {
+        coordinator.setRootUserModeChoice(isRootUser)
+    }
+
+    fun showRootUserPrompt() {
+        coordinator.showRootUserPromptDialog()
+    }
+
+    fun dismissRootUserPrompt() {
+        coordinator.dismissRootUserPromptDialog()
     }
 
     fun openShizukuApp(): Boolean {

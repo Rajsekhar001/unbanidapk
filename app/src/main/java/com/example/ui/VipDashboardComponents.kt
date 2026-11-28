@@ -4,8 +4,12 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,21 +30,22 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Minimize
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.WarningAmber
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -53,18 +58,20 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -72,53 +79,35 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.credentials.CredentialManager
+import com.example.R
 import com.example.cloud.AdminConfig
-import com.example.cloud.ApexGoogleSignInButton
 import com.example.cloud.GlobalAppConfig
-import com.example.cloud.GoogleAuthHelper
 import com.example.cloud.LicenseKeyRecord
 import com.example.cloud.UidRequestRecord
 import com.example.cloud.UidRequestStatus
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
-import com.example.data.ApexSettings
-import com.example.data.DestinationValidationState
-import com.example.data.EncryptionSecurityStatus
-import com.example.data.MainNavTab
-import com.example.data.ManagedDeploymentRecord
-import com.example.data.OperationHistoryEntity
-import com.example.data.SelectedSourceFile
 import com.example.data.ShizukuConnectionState
 import com.example.domain.OverlayDisplayMode
 import com.example.ui.theme.ApexBorder
-import com.example.ui.theme.ApexCardBg
 import com.example.ui.theme.ApexChampagneGold
 import com.example.ui.theme.ApexCyanAccent
-import com.example.ui.theme.ApexCyanContainer
 import com.example.ui.theme.ApexDangerContainer
 import com.example.ui.theme.ApexDangerRed
-import com.example.ui.theme.ApexDeepEmerald
-import com.example.ui.theme.ApexElevatedBg
-import com.example.ui.theme.ApexEmeraldContainer
 import com.example.ui.theme.ApexGoldBorder
-import com.example.ui.theme.ApexGoldContainer
 import com.example.ui.theme.ApexLuxuryGold
-import com.example.ui.theme.ApexMainBg
 import com.example.ui.theme.ApexPrimaryEmerald
-import com.example.ui.theme.ApexSecondaryBg
 import com.example.ui.theme.ApexTextMuted
-import com.example.ui.theme.ApexTextPrimary
-import com.example.ui.theme.ApexTextSecondary
 
 @Composable
 fun VipDashboardTab(
     shizukuState: ShizukuConnectionState,
+    isRootModeActive: Boolean,
     activeLicenseRecord: LicenseKeyRecord?,
     autoLockRemainingSeconds: Long,
     isAutoLockWarning: Boolean,
     isCloudSyncActive: Boolean,
+    isOverlayPermissionGranted: Boolean,
     isOverlayServiceRunning: Boolean,
+    overlayDisplayMode: OverlayDisplayMode,
     isOverlaySwitchOn: Boolean,
     isBusy: Boolean,
     enteredGameUid: String,
@@ -129,19 +118,47 @@ fun VipDashboardTab(
     globalConfig: GlobalAppConfig,
     onUidInputChanged: (String) -> Unit,
     onSubmitUid: () -> Unit,
-    onOpenTerminalTab: () -> Unit,
     onStartOverlayCommand: () -> Unit,
     onStopOverlayCommand: () -> Unit,
     onAuthorizeShizuku: () -> Unit,
+    onRefreshShizuku: () -> Unit,
+    onOpenShizukuApp: () -> Unit,
     onOpenSetupGuide: () -> Unit,
+    onSelectRootUserChoice: (Boolean) -> Unit,
+    onRequestOverlayPermission: () -> Unit,
+    onToggleOverlayService: (Boolean) -> Unit,
+    onChangeOverlayMode: (OverlayDisplayMode) -> Unit,
     onLogoutSession: () -> Unit,
+    onSecretAdminTap: () -> Unit = {},
+    onUidBoxClicked: () -> Unit = {},
     githubSyncStatus: String = "NOT CONFIGURED",
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    var secretTapCount by remember { mutableIntStateOf(0) }
+    var lastSecretTapMillis by remember { mutableLongStateOf(0L) }
+    val uidInputInteractionSource = remember { MutableInteractionSource() }
+
+    LaunchedEffect(uidInputInteractionSource) {
+        uidInputInteractionSource.interactions.collect { interaction ->
+            if (interaction is PressInteraction.Release) {
+                onUidBoxClicked()
+            }
+        }
+    }
+
     val telegramUrl = globalConfig.updateLink.trim().takeIf {
         !AdminConfig.isLegacyOrEmptyTelegramUrl(it)
     } ?: AdminConfig.DEFAULT_TELEGRAM_URL
+
+    val isPrivilegedReady = shizukuState.isAuthorized || isRootModeActive
+    val connectionModeLabel = when {
+        isRootModeActive -> "ROOT SU MODE"
+        shizukuState is ShizukuConnectionState.Authorized -> "SHIZUKU CONNECTED"
+        shizukuState is ShizukuConnectionState.PermissionRequired -> "PERMISSION REQUIRED"
+        shizukuState is ShizukuConnectionState.ServiceNotRunning -> "NOT RUNNING"
+        else -> "NOT INSTALLED"
+    }
 
     Column(
         modifier = modifier
@@ -151,14 +168,212 @@ fun VipDashboardTab(
             .testTag("vip_dashboard_tab"),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        ApexTerminalHeroHeader(
-            shizukuState = shizukuState,
-            isOverlayRunning = isOverlayServiceRunning,
-            onOpenSetupGuide = onOpenSetupGuide,
-            isDeviceVerified = true
-        )
+        // 1. UNBAN HERO & 90H VIP SESSION CARD (Transparent Glass + Black Text)
+        Surface(
+            color = Color.Transparent,
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.4.dp, Color.Black, RoundedCornerShape(18.dp))
+                .testTag("vip_session_status_card")
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(50.dp)
+                                .clip(CircleShape)
+                                .background(Color.Transparent)
+                                .border(1.5.dp, Color.Black, CircleShape)
+                                .clickable {
+                                    val now = System.currentTimeMillis()
+                                    if (now - lastSecretTapMillis > 2500L) {
+                                        secretTapCount = 1
+                                    } else {
+                                        secretTapCount += 1
+                                    }
+                                    lastSecretTapMillis = now
+                                    if (secretTapCount >= 5) {
+                                        secretTapCount = 0
+                                        onSecretAdminTap()
+                                    }
+                                }
+                                .testTag("hero_apex_logo"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.apex_vip_logo),
+                                contentDescription = "APEX UNBAN Emblem",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(CircleShape)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "APEX UNBAN",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = Color.Black,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.testTag("unban_screen_title")
+                                )
+                                Surface(
+                                    color = Color.Transparent,
+                                    shape = RoundedCornerShape(6.dp),
+                                    border = BorderStroke(1.2.dp, Color.Black)
+                                ) {
+                                    Text(
+                                        text = "UNBAN",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.Black,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = AdminConfig.FREE_FIRE_INDIA_HEADLINE,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.Black,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 0.7.sp,
+                                modifier = Modifier.testTag("hero_free_fire_india_headline")
+                            )
+                        }
+                    }
 
-        // Pre-expiry 90-hour device update warning banner (<= 60 minutes remaining)
+                    IconButton(
+                        onClick = onOpenSetupGuide,
+                        modifier = Modifier.testTag("open_setup_guide_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.HelpOutline,
+                            contentDescription = "Setup Guide",
+                            tint = Color.Black
+                        )
+                    }
+                }
+
+                // 90H Device Timer & Logout Bar
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.Transparent)
+                        .border(1.dp, ApexBorder, RoundedCornerShape(12.dp))
+                        .padding(12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Timer,
+                            contentDescription = "90H Device Window",
+                            tint = if (isAutoLockWarning) ApexDangerRed else Color.Black,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            Text(
+                                text = "DEVICE WINDOW (90H) • ${activeLicenseRecord?.maskedKey ?: AdminConfig.DEFAULT_USER_ACCESS_KEY_MASKED}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.Black,
+                                fontSize = 10.sp
+                            )
+                            Text(
+                                text = if (autoLockRemainingSeconds > 0L) {
+                                    AdminConfig.formatDurationHms(autoLockRemainingSeconds)
+                                } else {
+                                    "ACTIVE"
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontFamily = FontFamily.Monospace,
+                                color = if (isAutoLockWarning) ApexDangerRed else Color.Black,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = onLogoutSession,
+                        border = BorderStroke(1.2.dp, ApexDangerRed),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("dashboard_logout_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                            contentDescription = "Logout",
+                            tint = ApexDangerRed,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "LOGOUT",
+                            color = ApexDangerRed,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+
+                // Minimal Telemetry Strip
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    VipTelemetryChip(
+                        label = "FIREBASE",
+                        value = if (isCloudSyncActive) "SYNCED" else "OFFLINE",
+                        accent = Color.Black,
+                        modifier = Modifier.weight(1f)
+                    )
+                    VipTelemetryChip(
+                        label = "GITHUB",
+                        value = if (globalConfig.githubServerUrl.isNotBlank()) "ACTIVE" else "STANDBY",
+                        accent = Color.Black,
+                        modifier = Modifier.weight(1f)
+                    )
+                    VipTelemetryChip(
+                        label = "ACCESS",
+                        value = if (isRootModeActive) "ROOT SU" else shizukuState.statusTitle,
+                        accent = Color.Black,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                if (globalConfig.githubServerUrl.isNotBlank()) {
+                    Text(
+                        text = "GitHub Server: $githubSyncStatus",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = Color.Black,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        // Pre-expiry 90-hour warning banner
         AnimatedVisibility(visible = isAutoLockWarning && autoLockRemainingSeconds > 0L) {
             Surface(
                 color = ApexDangerContainer,
@@ -188,21 +403,21 @@ fun VipDashboardTab(
                         Text(
                             text = "Device window ends in ${AdminConfig.formatDurationHms(autoLockRemainingSeconds)}. Join Telegram for the new APK update.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = ApexTextPrimary
+                            color = Color.Black
                         )
                     }
                 }
             }
         }
 
-        // VIP Session & 15h Timer Glass Card
+        // 2. TOP OPERATIONAL CARD: SHIZUKU / ROOT CONNECTION
         Surface(
-            color = ApexCardBg,
+            color = Color.Transparent,
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, ApexGoldBorder, RoundedCornerShape(16.dp))
-                .testTag("vip_session_status_card")
+                .border(1.4.dp, Color.Black, RoundedCornerShape(16.dp))
+                .testTag("unban_shizuku_root_card")
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -215,177 +430,195 @@ fun VipDashboardTab(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Default.Verified,
-                            contentDescription = "VIP Verified",
-                            tint = ApexChampagneGold,
+                            imageVector = if (isRootModeActive) Icons.Default.AdminPanelSettings else Icons.Default.Security,
+                            contentDescription = null,
+                            tint = Color.Black,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "VIP ACCESS SESSION",
+                            text = "SHIZUKU / ROOT CONNECTION",
                             style = MaterialTheme.typography.titleSmall,
-                            color = ApexChampagneGold,
+                            color = Color.Black,
                             fontWeight = FontWeight.ExtraBold
                         )
                     }
-                    Surface(
-                        color = ApexEmeraldContainer,
-                        shape = RoundedCornerShape(50),
-                        border = BorderStroke(1.dp, ApexPrimaryEmerald)
-                    ) {
-                        Text(
-                            text = activeLicenseRecord?.maskedKey ?: AdminConfig.DEFAULT_USER_ACCESS_KEY_MASKED,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = FontFamily.Monospace,
-                            color = ApexPrimaryEmerald,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                }
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(ApexElevatedBg)
-                        .border(1.dp, ApexBorder, RoundedCornerShape(12.dp))
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Timer,
-                            contentDescription = "90h Device Window Timer",
-                            tint = if (isAutoLockWarning) ApexDangerRed else ApexLuxuryGold,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Column {
-                            Text(
-                                text = "DEVICE WINDOW (90H)",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = ApexTextSecondary
+                    Surface(
+                        color = Color.Transparent,
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.2.dp, Color.Black)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isPrivilegedReady) ApexPrimaryEmerald else ApexDangerRed)
                             )
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (autoLockRemainingSeconds > 0L) {
-                                    AdminConfig.formatDurationHms(autoLockRemainingSeconds)
-                                } else {
-                                    "ACTIVE"
-                                },
-                                style = MaterialTheme.typography.titleMedium,
+                                text = connectionModeLabel,
+                                style = MaterialTheme.typography.labelSmall,
                                 fontFamily = FontFamily.Monospace,
-                                color = if (isAutoLockWarning) ApexDangerRed else ApexChampagneGold,
+                                color = Color.Black,
                                 fontWeight = FontWeight.ExtraBold
                             )
                         }
                     }
+                }
 
+                Text(
+                    text = when {
+                        isRootModeActive -> "Root SU Mode active — file paste & delete runs natively via root shell."
+                        shizukuState.isAuthorized -> "Shizuku IPC authorized — ready for Free Fire India config operations."
+                        else -> shizukuState.statusDetail
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.Black
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     OutlinedButton(
-                        onClick = onLogoutSession,
-                        border = BorderStroke(1.dp, ApexDangerRed.copy(alpha = 0.7f)),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        onClick = onAuthorizeShizuku,
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = Color.Black
+                        ),
+                        border = BorderStroke(1.4.dp, Color.Black),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
+                            .weight(1f)
                             .height(48.dp)
-                            .testTag("dashboard_logout_button")
+                            .testTag("dashboard_authorize_shizuku_button")
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ExitToApp,
-                            contentDescription = "Logout",
-                            tint = ApexDangerRed,
-                            modifier = Modifier.size(16.dp)
+                            imageVector = Icons.Default.Shield,
+                            contentDescription = null,
+                            tint = Color.Black,
+                            modifier = Modifier.size(17.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "LOGOUT",
-                            color = ApexDangerRed,
+                            text = if (shizukuState.isAuthorized) "RE-VERIFY SHIZUKU" else "CONNECT SHIZUKU",
+                            color = Color.Black,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onRefreshShizuku,
+                        border = BorderStroke(1.2.dp, Color.Black),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("refresh_shizuku_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Refresh Connection",
+                            tint = Color.Black,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onOpenShizukuApp,
+                        border = BorderStroke(1.2.dp, Color.Black),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("open_shizuku_app_button")
+                    ) {
+                        Text(
+                            text = if (shizukuState is ShizukuConnectionState.NotInstalled) "GUIDE" else "OPEN",
+                            color = Color.Black,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp
                         )
                     }
                 }
 
-                // Cloud Sync, GitHub Server & Shizuku Quick Indicators
+                HorizontalDivider(color = ApexBorder)
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    VipTelemetryChip(
-                        label = "FIREBASE (1%)",
-                        value = if (isCloudSyncActive) "MINIMAL" else "CONNECTING",
-                        accent = if (isCloudSyncActive) ApexPrimaryEmerald else ApexLuxuryGold,
-                        modifier = Modifier.weight(1f)
-                    )
-                    VipTelemetryChip(
-                        label = "GITHUB (99%)",
-                        value = if (globalConfig.githubServerUrl.isNotBlank()) "ACTIVE" else "STANDBY",
-                        accent = if (globalConfig.githubServerUrl.isNotBlank()) ApexCyanAccent else ApexTextSecondary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    VipTelemetryChip(
-                        label = "SHIZUKU",
-                        value = shizukuState.statusTitle,
-                        accent = if (shizukuState.isAuthorized) ApexPrimaryEmerald else ApexLuxuryGold,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                if (globalConfig.githubServerUrl.isNotBlank()) {
                     Text(
-                        text = "GitHub Server: $githubSyncStatus",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontFamily = FontFamily.Monospace,
-                        color = ApexCyanAccent,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        text = "Root Access Fallback (No Shizuku)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.Black,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
                     )
-                }
-
-                if (!shizukuState.isAuthorized) {
-                    Button(
-                        onClick = onAuthorizeShizuku,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = ApexLuxuryGold,
-                            contentColor = ApexMainBg
+                    OutlinedButton(
+                        onClick = { onSelectRootUserChoice(!isRootModeActive) },
+                        border = BorderStroke(
+                            width = if (isRootModeActive) 1.6.dp else 1.1.dp,
+                            color = if (isRootModeActive) ApexPrimaryEmerald else Color.Black
                         ),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(50),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("dashboard_authorize_shizuku_button")
+                            .height(40.dp)
+                            .testTag("root_mode_toggle_pill")
                     ) {
-                        Icon(imageVector = Icons.Default.Security, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("AUTHORIZE SHIZUKU", fontWeight = FontWeight.ExtraBold)
+                        Text(
+                            text = if (isRootModeActive) "ROOT MODE: ON" else "ROOT MODE: OFF",
+                            color = Color.Black,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 11.sp
+                        )
                     }
                 }
             }
         }
 
-        // Game UID Submission & Request Tracking Card
+        // 3. MIDDLE CARD: GAME UID UNBAN
         Surface(
-            color = ApexCardBg,
+            color = Color.Transparent,
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, ApexPrimaryEmerald.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+                .border(1.4.dp, Color.Black, RoundedCornerShape(16.dp))
                 .testTag("dashboard_uid_submission_card")
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.Verified,
+                        contentDescription = null,
+                        tint = Color.Black,
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "GAME UID UNBAN",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Color.Black,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
                 Text(
-                    text = "ENTER GAME UID",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = ApexChampagneGold,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Text(
-                    text = "Submit a numeric Free Fire UID (6–15 digits) to log a tracked service request.",
+                    text = "Enter your numeric Free Fire UID (6–15 digits) before starting the Floating Unban window.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = ApexTextSecondary
+                    color = Color.Black
                 )
 
                 Row(
@@ -396,6 +629,7 @@ fun VipDashboardTab(
                     OutlinedTextField(
                         value = enteredGameUid,
                         onValueChange = onUidInputChanged,
+                        interactionSource = uidInputInteractionSource,
                         placeholder = {
                             Text(
                                 text = "Numeric UID (6–15 digits)",
@@ -410,25 +644,27 @@ fun VipDashboardTab(
                         ),
                         keyboardActions = KeyboardActions(onDone = { onSubmitUid() }),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = ApexPrimaryEmerald,
+                            focusedBorderColor = Color.Black,
                             unfocusedBorderColor = ApexBorder,
-                            focusedTextColor = ApexTextPrimary,
-                            unfocusedTextColor = ApexTextPrimary,
-                            focusedContainerColor = ApexMainBg,
-                            unfocusedContainerColor = ApexMainBg
+                            focusedTextColor = Color.Black,
+                            unfocusedTextColor = Color.Black,
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            cursorColor = Color.Black
                         ),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("dashboard_uid_input")
                     )
 
-                    Button(
+                    OutlinedButton(
                         onClick = onSubmitUid,
                         enabled = countdownSecondsRemaining == null,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = ApexPrimaryEmerald,
-                            contentColor = ApexMainBg
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = Color.Black
                         ),
+                        border = BorderStroke(1.5.dp, Color.Black),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .height(54.dp)
@@ -436,14 +672,18 @@ fun VipDashboardTab(
                     ) {
                         if (countdownSecondsRemaining != null) {
                             CircularProgressIndicator(
-                                color = ApexMainBg,
+                                color = Color.Black,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("${countdownSecondsRemaining}s", fontWeight = FontWeight.ExtraBold)
+                            Text(
+                                "${countdownSecondsRemaining}s",
+                                color = Color.Black,
+                                fontWeight = FontWeight.ExtraBold
+                            )
                         } else {
-                            Text("SUBMIT UID", fontWeight = FontWeight.ExtraBold)
+                            Text("SUBMIT UID", color = Color.Black, fontWeight = FontWeight.ExtraBold)
                         }
                     }
                 }
@@ -460,9 +700,9 @@ fun VipDashboardTab(
 
                 if (!uidSubmissionMessage.isNullOrBlank()) {
                     Surface(
-                        color = ApexEmeraldContainer,
+                        color = Color.Transparent,
                         shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, ApexPrimaryEmerald),
+                        border = BorderStroke(1.2.dp, Color.Black),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("uid_submission_success_banner")
@@ -475,13 +715,13 @@ fun VipDashboardTab(
                             Icon(
                                 imageVector = Icons.Default.CheckCircle,
                                 contentDescription = "Request Submitted",
-                                tint = ApexPrimaryEmerald,
+                                tint = Color.Black,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
                                 text = uidSubmissionMessage,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = ApexPrimaryEmerald,
+                                color = Color.Black,
                                 fontWeight = FontWeight.ExtraBold
                             )
                         }
@@ -494,78 +734,273 @@ fun VipDashboardTab(
             }
         }
 
-        // Terminal & Overlay Quick Launch Card
+        // 4. LOWER CARD: FLOATING WINDOW CONTROL
         Surface(
-            color = ApexCardBg,
+            color = Color.Transparent,
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, ApexBorder, RoundedCornerShape(16.dp))
+                .border(1.4.dp, Color.Black, RoundedCornerShape(16.dp))
+                .testTag("floating_window_control_card")
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Layers,
+                            contentDescription = null,
+                            tint = Color.Black,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "FLOATING WINDOW CONTROL",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = Color.Black,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+
+                    Surface(
+                        color = Color.Transparent,
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, Color.Black)
+                    ) {
+                        Text(
+                            text = when {
+                                !isOverlayPermissionGranted -> "PERMISSION NEEDED"
+                                isOverlayServiceRunning -> "FLOATING: ACTIVE"
+                                else -> "FLOATING: STANDBY"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = Color.Black,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+
                 Text(
-                    text = "HACKER TERMINAL & FLOATING OVERLAY",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = ApexPrimaryEmerald,
-                    fontWeight = FontWeight.ExtraBold
+                    text = "Hacker Matrix Floating Overlay runs on top of Free Fire India to apply & clean protected session payload.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.Black
                 )
+
+                if (!isOverlayPermissionGranted) {
+                    OutlinedButton(
+                        onClick = onRequestOverlayPermission,
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = Color.Black
+                        ),
+                        border = BorderStroke(1.4.dp, Color.Black),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .testTag("grant_overlay_permission_button")
+                    ) {
+                        Icon(imageVector = Icons.Default.Layers, contentDescription = null, tint = Color.Black)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "GRANT FLOATING PERMISSION",
+                            color = Color.Black,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+
+                // Start / Stop Unban Service Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Button(
-                        onClick = onOpenTerminalTab,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = ApexEmeraldContainer,
-                            contentColor = ApexPrimaryEmerald
+                    OutlinedButton(
+                        onClick = onStartOverlayCommand,
+                        enabled = !isBusy,
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = Color.Black,
+                            disabledContentColor = Color.Black.copy(alpha = 0.4f)
                         ),
-                        border = BorderStroke(1.dp, ApexPrimaryEmerald),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
-                            .testTag("dashboard_open_terminal_button")
-                    ) {
-                        Icon(imageVector = Icons.Default.Terminal, contentDescription = null)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("OPEN TERMINAL", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    }
-
-                    Button(
-                        onClick = {
-                            if (isOverlaySwitchOn) onStopOverlayCommand() else onStartOverlayCommand()
-                        },
-                        enabled = shizukuState.isAuthorized && !isBusy,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isOverlaySwitchOn) ApexDangerRed else ApexPrimaryEmerald,
-                            contentColor = if (isOverlaySwitchOn) Color.White else ApexMainBg
-                        ),
+                        border = BorderStroke(1.5.dp, Color.Black),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(50.dp)
                             .testTag("dashboard_quick_overlay_button")
                     ) {
-                        Icon(
-                            imageVector = if (isOverlaySwitchOn) Icons.Default.Stop else Icons.Default.PlayArrow,
-                            contentDescription = null
-                        )
+                        Icon(imageVector = Icons.Default.PlayArrow, contentDescription = null, tint = Color.Black)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (isOverlaySwitchOn) "STOP" else "START",
-                            fontWeight = FontWeight.ExtraBold
-                        )
+                        Text("START UNBAN", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                    }
+
+                    OutlinedButton(
+                        onClick = onStopOverlayCommand,
+                        enabled = (isOverlaySwitchOn || isOverlayServiceRunning) && !isBusy,
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = Color.Black,
+                            disabledContentColor = Color.Black.copy(alpha = 0.4f)
+                        ),
+                        border = BorderStroke(1.5.dp, ApexDangerRed),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(50.dp)
+                            .testTag("dashboard_stop_overlay_button")
+                    ) {
+                        Icon(imageVector = Icons.Default.Stop, contentDescription = null, tint = ApexDangerRed)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("STOP", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                    }
+                }
+
+                // Open / Close Floating Overlay Window
+                OutlinedButton(
+                    onClick = { onToggleOverlayService(!isOverlayServiceRunning) },
+                    enabled = !isBusy,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color.Transparent,
+                        contentColor = Color.Black
+                    ),
+                    border = BorderStroke(
+                        1.4.dp,
+                        if (isOverlayServiceRunning) ApexDangerRed else Color.Black
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("toggle_overlay_service_button")
+                ) {
+                    Icon(
+                        imageVector = if (isOverlayServiceRunning) Icons.Default.Stop else Icons.Default.Layers,
+                        contentDescription = null,
+                        tint = if (isOverlayServiceRunning) ApexDangerRed else Color.Black,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (isOverlayServiceRunning) "CLOSE FLOATING" else "OPEN FLOATING",
+                        color = Color.Black,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+
+                AnimatedVisibility(visible = isOverlayServiceRunning) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { onChangeOverlayMode(OverlayDisplayMode.EXPANDED) },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            border = BorderStroke(
+                                if (overlayDisplayMode == OverlayDisplayMode.EXPANDED) 1.6.dp else 1.dp,
+                                Color.Black
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("dashboard_expand_overlay_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Visibility,
+                                contentDescription = null,
+                                tint = Color.Black,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "FULL",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.Black,
+                                fontWeight = if (overlayDisplayMode == OverlayDisplayMode.EXPANDED) {
+                                    FontWeight.ExtraBold
+                                } else {
+                                    FontWeight.SemiBold
+                                }
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = { onChangeOverlayMode(OverlayDisplayMode.MINIMIZED) },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            border = BorderStroke(
+                                if (overlayDisplayMode == OverlayDisplayMode.MINIMIZED) 1.6.dp else 1.dp,
+                                Color.Black
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("dashboard_minimize_overlay_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Minimize,
+                                contentDescription = null,
+                                tint = Color.Black,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "LOGO",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.Black,
+                                fontWeight = if (overlayDisplayMode == OverlayDisplayMode.MINIMIZED) {
+                                    FontWeight.ExtraBold
+                                } else {
+                                    FontWeight.SemiBold
+                                }
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = { onChangeOverlayMode(OverlayDisplayMode.HIDDEN) },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            border = BorderStroke(
+                                if (overlayDisplayMode == OverlayDisplayMode.HIDDEN) 1.6.dp else 1.dp,
+                                Color.Black
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("dashboard_hide_overlay_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.VisibilityOff,
+                                contentDescription = null,
+                                tint = Color.Black,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "HIDE",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.Black,
+                                fontWeight = if (overlayDisplayMode == OverlayDisplayMode.HIDDEN) {
+                                    FontWeight.ExtraBold
+                                } else {
+                                    FontWeight.SemiBold
+                                }
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Official Telegram Channel Card
+        // 5. OFFICIAL VIP SUPPORT CHANNEL CARD
         Surface(
-            color = ApexCardBg,
+            color = Color.Transparent,
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
                 .fillMaxWidth()
@@ -589,7 +1024,7 @@ fun VipDashboardTab(
                         text = telegramUrl,
                         style = MaterialTheme.typography.labelSmall,
                         fontFamily = FontFamily.Monospace,
-                        color = ApexTextSecondary,
+                        color = Color.Black,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -606,7 +1041,7 @@ fun VipDashboardTab(
                         } catch (_: Throwable) {
                         }
                     },
-                    border = BorderStroke(1.dp, ApexChampagneGold),
+                    border = BorderStroke(1.2.dp, Color.Black),
                     modifier = Modifier
                         .height(48.dp)
                         .testTag("dashboard_telegram_button")
@@ -614,366 +1049,14 @@ fun VipDashboardTab(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                         contentDescription = "Open Telegram Channel",
-                        tint = ApexChampagneGold,
+                        tint = Color.Black,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("JOIN", color = ApexChampagneGold, fontWeight = FontWeight.Bold)
+                    Text("JOIN", color = Color.Black, fontWeight = FontWeight.Bold)
                 }
             }
         }
-    }
-}
-
-@Composable
-fun ShizukuTab(
-    shizukuState: ShizukuConnectionState,
-    encryptionStatus: EncryptionSecurityStatus,
-    isOverlayPermissionGranted: Boolean,
-    isOverlayServiceRunning: Boolean,
-    overlayDisplayMode: OverlayDisplayMode,
-    isOverlaySwitchOn: Boolean,
-    isBusy: Boolean,
-    destinationPath: String,
-    validationState: DestinationValidationState,
-    selectedSourceFile: SelectedSourceFile?,
-    managedDeployment: ManagedDeploymentRecord?,
-    onConnectShizuku: () -> Unit,
-    onRefreshShizuku: () -> Unit,
-    onOpenShizukuApp: () -> Unit,
-    onOpenGuide: () -> Unit,
-    onRequestOverlayPermission: () -> Unit,
-    onToggleOverlayService: (Boolean) -> Unit,
-    onChangeOverlayMode: (OverlayDisplayMode) -> Unit,
-    onToggleDeploymentSwitch: (Boolean) -> Unit,
-    onValidatePath: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(14.dp)
-            .testTag("shizuku_tab"),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        ShizukuConnectionCard(
-            shizukuState = shizukuState,
-            isDeviceVerified = true,
-            onConnectClick = onConnectShizuku,
-            onRefreshClick = onRefreshShizuku,
-            onOpenShizukuApp = onOpenShizukuApp,
-            onOpenGuide = onOpenGuide
-        )
-
-        FloatingOverlayControlCard(
-            isOverlayPermissionGranted = isOverlayPermissionGranted,
-            isOverlayServiceRunning = isOverlayServiceRunning,
-            overlayDisplayMode = overlayDisplayMode,
-            isOverlaySwitchOn = isOverlaySwitchOn,
-            isBusy = isBusy,
-            onRequestOverlayPermission = onRequestOverlayPermission,
-            onToggleOverlayService = onToggleOverlayService,
-            onChangeOverlayMode = onChangeOverlayMode,
-            onToggleDeploymentSwitch = onToggleDeploymentSwitch
-        )
-
-        // Vault & Target Path Card
-        Surface(
-            color = ApexCardBg,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, ApexBorder, RoundedCornerShape(16.dp))
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = "ENCRYPTED CONFIG & TARGET PATH",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = ApexChampagneGold,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Text(
-                    text = "Vault Security: ${encryptionStatus.storageSecurityLabel} (${encryptionStatus.configurationIntegrityStatus})",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ApexPrimaryEmerald
-                )
-                Text(
-                    text = "Source: ${selectedSourceFile?.displayName ?: AdminConfig.DEFAULT_CONFIG_FILE_NAME} (${selectedSourceFile?.sizeBytes ?: 0L} B)",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = ApexTextSecondary
-                )
-                Text(
-                    text = "Target Path: $destinationPath",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = ApexCyanAccent
-                )
-                managedDeployment?.let { dep ->
-                    Text(
-                        text = "Active Deployment SHA-256: ${dep.sha256Checksum.take(24)}...",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontFamily = FontFamily.Monospace,
-                        color = ApexPrimaryEmerald
-                    )
-                }
-                OutlinedButton(
-                    onClick = onValidatePath,
-                    border = BorderStroke(1.dp, ApexCyanAccent),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("validate_destination_button")
-                ) {
-                    Icon(imageVector = Icons.Default.Refresh, contentDescription = null, tint = ApexCyanAccent)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("VERIFY TARGET PATH VIA SHIZUKU", color = ApexCyanAccent, fontWeight = FontWeight.Bold)
-                }
-                if (validationState is DestinationValidationState.Valid) {
-                    Text(
-                        text = validationState.message,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ApexPrimaryEmerald
-                    )
-                } else if (validationState is DestinationValidationState.Error) {
-                    Text(
-                        text = validationState.message,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ApexDangerRed
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun RequestsTab(
-    uidRequests: List<UidRequestRecord>,
-    operationHistory: List<OperationHistoryEntity>,
-    onClearHistory: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(14.dp)
-            .testTag("requests_tab"),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Surface(
-            color = ApexCardBg,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, ApexGoldBorder, RoundedCornerShape(16.dp))
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "SUBMITTED GAME UID REQUESTS (${uidRequests.size})",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = ApexChampagneGold,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Text(
-                        text = "REAL-TIME SYNC",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ApexPrimaryEmerald,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                if (uidRequests.isEmpty()) {
-                    Text(
-                        text = "No UID requests submitted yet from this device. Submit a numeric UID from Dashboard or Terminal.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = ApexTextSecondary
-                    )
-                } else {
-                    uidRequests.forEach { req ->
-                        UidRequestItemCard(request = req)
-                    }
-                }
-            }
-        }
-
-        OperationHistoryCard(
-            history = operationHistory,
-            onClearHistory = onClearHistory
-        )
-    }
-}
-
-@Composable
-fun SettingsTab(
-    settings: ApexSettings,
-    autoLockRemainingSeconds: Long,
-    activeLicenseRecord: LicenseKeyRecord?,
-    versionName: String,
-    onUpdateSettings: ((ApexSettings) -> ApexSettings) -> Unit,
-    onLogoutSession: () -> Unit,
-    githubSyncStatus: String = "NOT CONFIGURED",
-    modifier: Modifier = Modifier
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
-    var firebaseUserLabel by remember {
-        mutableStateOf(
-            try {
-                Firebase.auth.currentUser?.email ?: Firebase.auth.currentUser?.uid
-            } catch (_: Throwable) {
-                null
-            }
-        )
-    }
-    var authStatusFeedback by remember { mutableStateOf<String?>(null) }
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(14.dp)
-            .testTag("settings_tab"),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        SafetySettingsCard(
-            settings = settings,
-            onUpdateSettings = onUpdateSettings
-        )
-
-        Surface(
-            color = ApexCardBg,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, ApexGoldBorder, RoundedCornerShape(16.dp))
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "FIREBASE AUTH & GITHUB SERVER",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = ApexCyanAccent,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Text(
-                    text = "GitHub Remote Server: $githubSyncStatus",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = ApexTextPrimary
-                )
-                if (!firebaseUserLabel.isNullOrBlank()) {
-                    Text(
-                        text = "Google Account: $firebaseUserLabel",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
-                        color = ApexPrimaryEmerald
-                    )
-                    OutlinedButton(
-                        onClick = {
-                            GoogleAuthHelper.signOutGoogleAuth(credentialManager, scope) {
-                                firebaseUserLabel = null
-                                authStatusFeedback = "Google Auth signed out."
-                            }
-                        },
-                        border = BorderStroke(1.dp, ApexDangerRed),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("settings_google_sign_out_button")
-                    ) {
-                        Text("SIGN OUT GOOGLE AUTH", color = ApexDangerRed, fontWeight = FontWeight.Bold)
-                    }
-                } else {
-                    ApexGoogleSignInButton(
-                        onAuthSuccess = {
-                            firebaseUserLabel = try {
-                                Firebase.auth.currentUser?.email ?: Firebase.auth.currentUser?.uid
-                            } catch (_: Throwable) {
-                                "Verified"
-                            }
-                            authStatusFeedback = null
-                        },
-                        onAuthError = { err ->
-                            authStatusFeedback = err
-                        }
-                    )
-                }
-                if (!authStatusFeedback.isNullOrBlank()) {
-                    Text(
-                        text = authStatusFeedback.orEmpty(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ApexChampagneGold
-                    )
-                }
-            }
-        }
-
-        Surface(
-            color = ApexCardBg,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, ApexGoldBorder, RoundedCornerShape(16.dp))
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "SECURITY & SESSION GOVERNANCE",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = ApexChampagneGold,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Text(
-                    text = "Access ID: ${activeLicenseRecord?.maskedKey ?: AdminConfig.DEFAULT_USER_ACCESS_KEY_MASKED}",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = ApexPrimaryEmerald
-                )
-                Text(
-                    text = "90-Hour Device Timer: ${AdminConfig.formatDurationHms(autoLockRemainingSeconds)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = ApexTextPrimary
-                )
-                Button(
-                    onClick = onLogoutSession,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = ApexDangerRed,
-                        contentColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .testTag("settings_logout_button")
-                ) {
-                    Icon(imageVector = Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("LOGOUT VIP SESSION", fontWeight = FontWeight.ExtraBold)
-                }
-            }
-        }
-
-        ApexAppFooter(versionName = versionName)
     }
 }
 
@@ -987,7 +1070,7 @@ private fun VipTelemetryChip(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(ApexMainBg)
+            .background(Color.Transparent)
             .border(1.dp, ApexBorder, RoundedCornerShape(10.dp))
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -995,7 +1078,7 @@ private fun VipTelemetryChip(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = ApexTextMuted,
+            color = Color.Black,
             fontSize = 9.sp
         )
         Text(
@@ -1025,8 +1108,8 @@ fun UidRequestItemCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(ApexMainBg)
-            .border(1.dp, badgeColor.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+            .background(Color.Transparent)
+            .border(1.dp, badgeColor.copy(alpha = 0.75f), RoundedCornerShape(12.dp))
             .padding(12.dp)
             .testTag("uid_request_card_${request.requestId}"),
         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -1040,11 +1123,11 @@ fun UidRequestItemCard(
                 text = "UID: ${request.uid}",
                 style = MaterialTheme.typography.titleSmall,
                 fontFamily = FontFamily.Monospace,
-                color = ApexTextPrimary,
+                color = Color.Black,
                 fontWeight = FontWeight.ExtraBold
             )
             Surface(
-                color = badgeColor.copy(alpha = 0.16f),
+                color = Color.Transparent,
                 shape = RoundedCornerShape(50),
                 border = BorderStroke(1.dp, badgeColor)
             ) {
@@ -1052,7 +1135,7 @@ fun UidRequestItemCard(
                     text = request.statusEnum.label,
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = FontFamily.Monospace,
-                    color = badgeColor,
+                    color = Color.Black,
                     fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                 )
@@ -1061,13 +1144,13 @@ fun UidRequestItemCard(
         Text(
             text = "Request ID: ${request.requestId} • Submitted: ${AdminConfig.formatTimestampDate(request.createdAtMillis)}",
             style = MaterialTheme.typography.labelSmall,
-            color = ApexTextMuted
+            color = Color.Black
         )
         if (request.note.isNotBlank()) {
             Text(
                 text = request.note,
                 style = MaterialTheme.typography.bodySmall,
-                color = ApexTextSecondary
+                color = Color.Black
             )
         }
     }

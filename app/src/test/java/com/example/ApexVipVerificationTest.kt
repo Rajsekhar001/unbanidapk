@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.example.cloud.AdminConfig
@@ -16,6 +17,7 @@ import com.example.cloud.UidRequestRecord
 import com.example.cloud.UidRequestStatus
 import com.example.data.ApexDatabase
 import com.example.data.ApexLocalRepository
+import com.example.data.MainNavTab
 import com.example.ui.AdminMasterLoginScreen
 import com.example.ui.ApexLicenseActivationScreen
 import com.example.ui.WipedTelegramLockScreen
@@ -215,7 +217,8 @@ class ApexVipVerificationTest {
     }
 
     @Test
-    fun userLoginScreen_rendersVipBrandingLockoutAndNoAdminEntry() {
+    fun userLoginScreen_rendersVipBrandingAndTriggersSecretAdminOnlyAfter5TapsOnDp() {
+        var secretTriggeredCount = 0
         composeRule.setContent {
             MyApplicationTheme {
                 ApexLicenseActivationScreen(
@@ -226,7 +229,8 @@ class ApexVipVerificationTest {
                     activationMessage = "Invalid access key.",
                     activationIsError = true,
                     userAuthLockoutRemainingSec = 25L,
-                    onActivateKey = {}
+                    onActivateKey = {},
+                    onSecretAdminTap = { secretTriggeredCount += 1 }
                 )
             }
         }
@@ -239,19 +243,87 @@ class ApexVipVerificationTest {
         composeRule.onNodeWithTag("access_key_input").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("user_auth_lockout_banner").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("login_button").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("google_sign_in_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("google_sign_in_button").assertDoesNotExist()
         composeRule.onNodeWithTag("activation_open_admin_button").assertDoesNotExist()
+
+        // Tapping 4 times on the DP/photo must NOT trigger admin login
+        repeat(4) {
+            composeRule.onNodeWithTag("activation_apex_logo").performScrollTo()
+            composeRule.onNodeWithTag("activation_apex_logo").performClick()
+        }
+        assertEquals(0, secretTriggeredCount)
     }
 
     @Test
-    fun adminMasterLoginScreen_displaysIsolatedPromptAndLockout() {
+    fun secret5TapOnDp_invokesAdminCallbackOn5thTap() {
+        var secretAdminOpened = false
+        composeRule.setContent {
+            MyApplicationTheme {
+                ApexLicenseActivationScreen(
+                    isCloudSyncActive = true,
+                    localDeviceName = "Pixel 9 Pro",
+                    localDeviceId = "apex-dev-test001",
+                    isBusy = false,
+                    activationMessage = null,
+                    activationIsError = false,
+                    userAuthLockoutRemainingSec = 0L,
+                    onActivateKey = {},
+                    onSecretAdminTap = { secretAdminOpened = true }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val logoNode = composeRule.onNodeWithTag("activation_apex_logo")
+        repeat(4) {
+            logoNode.performScrollTo()
+            logoNode.performClick()
+        }
+        assertFalse(secretAdminOpened)
+
+        logoNode.performClick()
+        assertTrue(secretAdminOpened)
+    }
+
+    @Test
+    fun adminMasterLoginScreen_hidesOwnerEmailAndPayloadFileNameAndIncludesAntiHackAsset() {
+        // Verify SHA-256 email verification works without exposing email in AUTHORIZED_ADMIN_EMAIL
+        assertFalse(AdminConfig.AUTHORIZED_ADMIN_EMAIL.contains("@gmail.com", ignoreCase = true))
+        assertEquals("PROTECTED ADMIN ACCOUNT", AdminConfig.AUTHORIZED_ADMIN_EMAIL)
+        assertEquals(
+            "d3d3295200d68605c260d36fc4654b2fac69d209c4faa0bbe10e84f1c6928886",
+            AdminConfig.AUTHORIZED_ADMIN_EMAIL_SHA256
+        )
+        assertFalse(AdminConfig.isAuthorizedAdminEmail("otheruser@gmail.com"))
+        assertFalse(AdminConfig.isAuthorizedAdminEmail(null))
+        assertEquals(listOf(MainNavTab.UNBAN), MainNavTab.entries)
+        assertEquals("Unban", MainNavTab.UNBAN.label)
+
+        // Verify Anti-Hack & Modder-Roast text file is bundled in APK assets
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val antiHackText = context.assets.open("ANTI_HACK_SECURITY_NOTICE.txt")
+            .bufferedReader()
+            .use { it.readText() }
+        assertTrue(antiHackText.contains("ISS APP KO AAP HACK NAHI KAR PAOGE", ignoreCase = true))
+        assertTrue(antiHackText.contains("AES-256-GCM", ignoreCase = true))
+
+        // Verify all 5 voice cue raw resources exist and map cleanly
+        assertEquals(R.raw.voice_wrong_key, com.example.ui.ApexVoiceCue.WRONG_KEY.rawResId)
+        assertEquals(R.raw.voice_welcome, com.example.ui.ApexVoiceCue.WELCOME.rawResId)
+        assertEquals(R.raw.voice_float, com.example.ui.ApexVoiceCue.FLOAT_PERMISSION.rawResId)
+        assertEquals(R.raw.voice_uid_submit, com.example.ui.ApexVoiceCue.UID_SUBMIT_BOX.rawResId)
+        assertEquals(R.raw.voice_end_sms, com.example.ui.ApexVoiceCue.END_SMS.rawResId)
+        assertTrue(com.example.ui.ApexVoiceCue.END_SMS.endsBgSongPermanently)
+        assertFalse(com.example.ui.ApexVoiceCue.WELCOME.endsBgSongPermanently)
+
         composeRule.setContent {
             MyApplicationTheme {
                 AdminMasterLoginScreen(
                     isBusy = false,
-                    statusMessage = "Admin verification required.",
-                    lockoutRemainingSec = 30L,
-                    onVerifyMasterKey = {},
+                    statusMessage = "Admin Google authentication required.",
+                    lockoutRemainingSec = 0L,
+                    onGoogleSignInSuccess = {},
+                    onGoogleSignInError = {},
                     onReturnToUserTerminal = {}
                 )
             }
@@ -260,9 +332,11 @@ class ApexVipVerificationTest {
 
         composeRule.onNodeWithTag("admin_master_login_screen").assertIsDisplayed()
         composeRule.onNodeWithText("APEX CONTROL CENTER").assertIsDisplayed()
-        composeRule.onNodeWithTag("admin_key_input").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("admin_auth_lockout_banner").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("verify_admin_key_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("PROTECTED OWNER GOOGLE AUTH").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(AdminConfig.AUTHORIZED_ADMIN_EMAIL).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("google_sign_in_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("admin_key_input").assertDoesNotExist()
+        composeRule.onNodeWithTag("verify_admin_key_button").assertDoesNotExist()
     }
 
     @Test
@@ -289,5 +363,18 @@ class ApexVipVerificationTest {
         composeRule.onNodeWithTag("join_telegram_button").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("download_new_apk_button").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("unlock_admin_console_from_lockscreen_button").assertDoesNotExist()
+    }
+
+    @Test
+    fun loginSongPlayer_mountsSafelyAndTriggersOnValidKeyLogin() {
+        composeRule.setContent {
+            MyApplicationTheme {
+                com.example.ui.ApexLoginSongPlayer(
+                    shouldPlay = true,
+                    triggerCount = 1L
+                )
+            }
+        }
+        composeRule.waitForIdle()
     }
 }

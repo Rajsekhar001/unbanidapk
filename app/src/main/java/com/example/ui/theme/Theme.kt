@@ -3,34 +3,39 @@ package com.example.ui.theme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-private val ApexVipDarkColorScheme = darkColorScheme(
-    primary = ApexPrimaryEmerald,
-    onPrimary = Color(0xFF032116),
-    primaryContainer = ApexEmeraldContainer,
-    onPrimaryContainer = ApexOnEmeraldContainer,
-    secondary = ApexChampagneGold,
-    onSecondary = Color(0xFF221A07),
-    secondaryContainer = ApexGoldContainer,
-    onSecondaryContainer = ApexChampagneGold,
-    tertiary = ApexCyanAccent,
-    onTertiary = Color(0xFF042228),
-    tertiaryContainer = ApexCyanContainer,
-    onTertiaryContainer = ApexCyanAccent,
+private val ApexTransparentBlackTextColorScheme = lightColorScheme(
+    primary = Color.Black,
+    onPrimary = Color.Black,
+    primaryContainer = Color.Transparent,
+    onPrimaryContainer = Color.Black,
+    secondary = Color.Black,
+    onSecondary = Color.Black,
+    secondaryContainer = Color.Transparent,
+    onSecondaryContainer = Color.Black,
+    tertiary = Color.Black,
+    onTertiary = Color.Black,
+    tertiaryContainer = Color.Transparent,
+    onTertiaryContainer = Color.Black,
     error = ApexDangerRed,
-    onError = Color(0xFF2E080D),
+    onError = Color.White,
     errorContainer = ApexDangerContainer,
-    onErrorContainer = Color(0xFFFFB8BE),
-    background = ApexMainBg,
-    onBackground = ApexTextPrimary,
-    surface = ApexSecondaryBg,
-    onSurface = ApexTextPrimary,
-    surfaceVariant = ApexCardBg,
-    onSurfaceVariant = ApexTextSecondary,
+    onErrorContainer = Color.Black,
+    background = Color.Transparent,
+    onBackground = Color.Black,
+    surface = Color.Transparent,
+    onSurface = Color.Black,
+    surfaceVariant = Color.Transparent,
+    onSurfaceVariant = Color(0xFF141414),
+    surfaceContainerLowest = Color.Transparent,
+    surfaceContainerLow = Color.Transparent,
+    surfaceContainer = Color.Transparent,
+    surfaceContainerHigh = Color.Transparent,
+    surfaceContainerHighest = Color.Transparent,
     outline = ApexBorder,
     outlineVariant = ApexGoldBorder
 )
@@ -45,12 +50,12 @@ val ApexShapes = Shapes(
 
 @Composable
 fun MyApplicationTheme(
-    darkTheme: Boolean = true,
+    darkTheme: Boolean = false,
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     MaterialTheme(
-        colorScheme = ApexVipDarkColorScheme,
+        colorScheme = ApexTransparentBlackTextColorScheme,
         typography = Typography,
         shapes = ApexShapes,
         content = content
