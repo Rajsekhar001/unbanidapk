@@ -310,6 +310,11 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
     private val _firebaseDiagnosticsState = MutableStateFlow(FirebaseDiagnosticsState())
     val firebaseDiagnosticsState: StateFlow<FirebaseDiagnosticsState> = _firebaseDiagnosticsState.asStateFlow()
 
+    private val _githubSyncStatus = MutableStateFlow(
+        if (_globalAppConfig.value.githubServerUrl.isNotBlank()) "CONFIGURED (PENDING SYNC)" else "NOT CONFIGURED"
+    )
+    val githubSyncStatus: StateFlow<String> = _githubSyncStatus.asStateFlow()
+
     private val _enteredGameUid = MutableStateFlow("")
     val enteredGameUid: StateFlow<String> = _enteredGameUid.asStateFlow()
 
@@ -374,6 +379,9 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
         startRealtimeCloudListener()
         startLicenseCountdownTicker()
         runFirebaseDiagnostics()
+        if (_globalAppConfig.value.githubServerUrl.isNotBlank()) {
+            scope.launch { syncFromGitHubServer() }
+        }
     }
 
     fun runFirebaseDiagnostics() {
@@ -934,13 +942,14 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                     val prevVersion = _globalAppConfig.value.configVersion
                     val prevContent = _globalAppConfig.value.configContent
                     val prevDest = _globalAppConfig.value.destinationPath
+                    val prevExactMode = _globalAppConfig.value.exactFilePathMode
                     _globalAppConfig.value = remoteConfig
                     repository.saveCachedGlobalAppConfig(remoteConfig)
                     evaluateAutoLockState()
 
                     if (remoteConfig.destinationPath.isNotBlank() &&
                         (remoteConfig.destinationPath != _destinationPath.value ||
-                            remoteConfig.exactFilePathMode != _globalAppConfig.value.exactFilePathMode)
+                            remoteConfig.exactFilePathMode != prevExactMode)
                     ) {
                         _destinationPath.value = remoteConfig.destinationPath
                         repository.saveDestinationPath(remoteConfig.destinationPath)
@@ -968,6 +977,10 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                                 details = "Synced remote config v${remoteConfig.configVersion} from Firebase."
                             )
                         }
+                    }
+
+                    if (remoteConfig.githubServerUrl.isNotBlank()) {
+                        scope.launch { syncFromGitHubServer(remoteConfig.githubServerUrl) }
                     }
                 }
         }
@@ -1753,6 +1766,120 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
             _isOperationInProgress.value = false
             _operationProgressText.value = null
         }
+    }
+
+    suspend fun saveAndSyncGitHubServerUrl(rawUrl: String): Result<String> {
+        val repo = remoteControlRepository
+            ?: return Result.failure(IllegalStateException("Firebase Firestore is not available."))
+        val normalized = AdminConfig.normalizeGitHubServerUrl(rawUrl)
+        if (normalized.isNotBlank() && !normalized.startsWith("https://", ignoreCase = true)) {
+            return Result.failure(IllegalArgumentException("GitHub Server URL must use HTTPS."))
+        }
+        _isOperationInProgress.value = true
+        _operationProgressText.value = "Saving GitHub Server URL to Firebase..."
+        return try {
+            val currentCfg = _globalAppConfig.value
+            val remoteRes = repo.updateRemoteGitHubServerUrl(
+                githubServerUrl = normalized,
+                currentConfigVersion = currentCfg.configVersion
+            )
+            if (remoteRes.isFailure) {
+                return Result.failure(
+                    remoteRes.exceptionOrNull()
+                        ?: IllegalStateException("Failed to save GitHub Server URL in Firebase.")
+                )
+            }
+            val (savedUrl, nextVer) = remoteRes.getOrThrow()
+            val updatedCfg = currentCfg.copy(
+                githubServerUrl = savedUrl,
+                configVersion = nextVer,
+                updatedAtMillis = System.currentTimeMillis()
+            )
+            _globalAppConfig.value = updatedCfg
+            repository.saveCachedGlobalAppConfig(updatedCfg)
+            if (savedUrl.isBlank()) {
+                _githubSyncStatus.value = "NOT CONFIGURED"
+                Result.success("GitHub Server cleared.")
+            } else {
+                val syncRes = syncFromGitHubServer(savedUrl)
+                if (syncRes.isSuccess) {
+                    Result.success("Synced from GitHub: $savedUrl")
+                } else {
+                    Result.success("Saved GitHub URL ($savedUrl), sync note: ${syncRes.exceptionOrNull()?.message ?: "check JSON"}")
+                }
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        } finally {
+            _isOperationInProgress.value = false
+            _operationProgressText.value = null
+        }
+    }
+
+    suspend fun syncFromGitHubServer(urlOverride: String? = null): Result<com.example.cloud.GitHubRemotePayload> {
+        val targetUrl = (urlOverride ?: _globalAppConfig.value.githubServerUrl).trim()
+        if (targetUrl.isBlank()) {
+            _githubSyncStatus.value = "NOT CONFIGURED"
+            return Result.failure(IllegalStateException("GitHub Server URL is not configured."))
+        }
+        _githubSyncStatus.value = "SYNCING..."
+        val fetchRes = com.example.cloud.GitHubServerClient.fetchRemoteConfig(targetUrl)
+        if (fetchRes.isFailure) {
+            val errMsg = fetchRes.exceptionOrNull()?.message ?: "GitHub unreachable"
+            _githubSyncStatus.value = "ERROR: $errMsg"
+            return Result.failure(fetchRes.exceptionOrNull() ?: IllegalStateException(errMsg))
+        }
+        val payload = fetchRes.getOrThrow()
+        val cur = _globalAppConfig.value
+        val nextServerUrl = payload.serverUrl ?: cur.serverUrl
+        val nextJson = AdminConfig.buildJsonForServerUrl(nextServerUrl)
+        val nextDest = payload.destinationPath ?: cur.destinationPath
+        val nextExact = payload.exactFilePathMode ?: cur.exactFilePathMode
+        val mergedCfg = cur.copy(
+            serverUrl = nextServerUrl,
+            configContent = nextJson,
+            destinationPath = nextDest,
+            exactFilePathMode = nextExact,
+            deploymentEnabled = payload.deploymentEnabled ?: cur.deploymentEnabled,
+            overlayEnabled = payload.overlayEnabled ?: cur.overlayEnabled,
+            isAppLocked = payload.isAppLocked ?: cur.isAppLocked,
+            maintenanceMode = payload.maintenanceMode ?: cur.maintenanceMode,
+            updateLink = payload.updateLink ?: cur.updateLink,
+            latestAppVersion = payload.latestAppVersion ?: cur.latestAppVersion,
+            updateDescription = payload.updateDescription ?: cur.updateDescription,
+            commonAccessKeyHash = payload.commonAccessKeyHash ?: cur.commonAccessKeyHash,
+            githubServerUrl = payload.sourceUrl,
+            updatedAtMillis = System.currentTimeMillis()
+        )
+        _globalAppConfig.value = mergedCfg
+        repository.saveCachedGlobalAppConfig(mergedCfg)
+
+        if (nextDest.isNotBlank() && nextDest != _destinationPath.value) {
+            _destinationPath.value = nextDest
+            repository.saveDestinationPath(nextDest)
+            _validationState.value = DestinationValidationState.Idle
+        }
+
+        if (payload.isAppLocked != null || payload.lockTitle != null || payload.lockMessage != null || payload.updateLink != null) {
+            val curCtrl = _appControlState.value
+            val mergedCtrl = curCtrl.copy(
+                isWipedAndLocked = payload.isAppLocked ?: curCtrl.isWipedAndLocked,
+                lockTitle = payload.lockTitle ?: curCtrl.lockTitle,
+                lockMessage = payload.lockMessage ?: curCtrl.lockMessage,
+                telegramUrl = payload.updateLink ?: curCtrl.telegramUrl,
+                telegramButtonText = payload.telegramButtonText ?: curCtrl.telegramButtonText
+            )
+            _appControlState.value = mergedCtrl
+            repository.saveCachedControlState(mergedCtrl)
+        }
+
+        generateOrRefreshLocalConfigJson(config = mergedCfg, recordLog = false)
+        _githubSyncStatus.value = "ONLINE (SYNCED)"
+        appendTerminalLog(
+            "[GITHUB SERVER] Synced remote config from ${payload.sourceUrl}",
+            TerminalLineType.SUCCESS
+        )
+        return Result.success(payload)
     }
 
     suspend fun setAdminDeviceRemoteLock(deviceId: String, locked: Boolean) {

@@ -120,7 +120,7 @@ class ApexLocalRepository(
     fun loadCachedGlobalAppConfig(): GlobalAppConfig {
         val rawUrl = prefs.getString(KEY_CFG_SERVER_URL, AdminConfig.DEFAULT_SERVER_URL)
             ?: AdminConfig.DEFAULT_SERVER_URL
-        val url = if (rawUrl.isBlank() || rawUrl.contains("fack-id-unban.vercel.app")) {
+        val url = if (AdminConfig.isLegacyOrEmptyServerUrl(rawUrl)) {
             AdminConfig.DEFAULT_SERVER_URL
         } else {
             rawUrl
@@ -152,8 +152,8 @@ class ApexLocalRepository(
             latestAppVersion = prefs.getInt(KEY_CFG_LATEST_VERSION, 1),
             updateDescription = prefs.getString(
                 KEY_CFG_UPDATE_DESC,
-                "APEX ID UNBAN VIP — Cybersecurity Configuration & Shizuku Deployment Terminal."
-            ) ?: "APEX ID UNBAN VIP — Cybersecurity Configuration & Shizuku Deployment Terminal.",
+                "APEX UNBAN — Free Fire India Cybersecurity Configuration & Shizuku Deployment Terminal."
+            ) ?: "APEX UNBAN — Free Fire India Cybersecurity Configuration & Shizuku Deployment Terminal.",
             maintenanceMode = prefs.getBoolean(KEY_CFG_MAINTENANCE, false),
             isAppLocked = prefs.getBoolean(KEY_CFG_APP_LOCKED, false),
             commonAccessKeyHash = prefs.getString(
@@ -165,6 +165,7 @@ class ApexLocalRepository(
                 AdminConfig.DEFAULT_USER_ACCESS_KEY_MASKED
             ) ?: AdminConfig.DEFAULT_USER_ACCESS_KEY_MASKED,
             updateLink = resolvedLink,
+            githubServerUrl = prefs.getString(KEY_CFG_GITHUB_SERVER_URL, "") ?: "",
             autoLockEnabled = prefs.getBoolean(KEY_CFG_AUTO_LOCK_ENABLED, true),
             autoLockDurationHours = storedHours,
             autoLockAtMillis = prefs.getLong(KEY_CFG_AUTO_LOCK_AT_MILLIS, 0L),
@@ -191,6 +192,7 @@ class ApexLocalRepository(
             .putString(KEY_CFG_COMMON_KEY_HASH, config.commonAccessKeyHash)
             .putString(KEY_CFG_COMMON_KEY_MASKED, config.commonAccessKeyMasked)
             .putString(KEY_CFG_UPDATE_LINK, config.updateLink)
+            .putString(KEY_CFG_GITHUB_SERVER_URL, config.githubServerUrl)
             .putBoolean(KEY_CFG_AUTO_LOCK_ENABLED, config.autoLockEnabled)
             .putInt(KEY_CFG_AUTO_LOCK_HOURS, config.autoLockDurationHours)
             .putLong(KEY_CFG_AUTO_LOCK_AT_MILLIS, config.autoLockAtMillis)
@@ -656,6 +658,7 @@ class ApexLocalRepository(
 
         private const val KEY_COMMON_SESSION_VALID = "common_key_session_valid"
         private const val KEY_CFG_EXACT_FILE_MODE = "cfg_exact_file_mode"
+        private const val KEY_CFG_GITHUB_SERVER_URL = "cfg_github_server_url"
         private const val KEY_COMMON_MASKED = "common_key_masked"
         private const val KEY_COMMON_VALIDATED_AT = "common_key_validated_at"
 

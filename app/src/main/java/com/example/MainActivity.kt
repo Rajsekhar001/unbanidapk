@@ -30,17 +30,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.cloud.AdminConfig
+import com.example.cloud.GoogleAuthHelper
 import com.example.data.MainNavTab
 import com.example.ui.ApexAppFooter
 import com.example.ui.ApexBottomNavigationBar
@@ -78,6 +82,26 @@ fun ApexIdUnbanScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val authScope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+
+    LaunchedEffect(Unit) {
+        GoogleAuthHelper.attemptAutoSignIn(
+            context = context,
+            credentialManager = credentialManager,
+            onAuthSuccess = { viewModel.onAppForeground() },
+            onUnauthenticated = {},
+            scope = authScope
+        )
+    }
+
+    val fullLogoutAction: () -> Unit = {
+        GoogleAuthHelper.signOutGoogleAuth(
+            credentialManager = credentialManager,
+            scope = authScope
+        )
+        viewModel.logoutUserLicenseSession()
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -161,6 +185,7 @@ fun ApexIdUnbanScreen(
     val managedDeployment by viewModel.managedDeployment.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val operationHistory by viewModel.operationHistory.collectAsStateWithLifecycle()
+    val githubSyncStatus by viewModel.githubSyncStatus.collectAsStateWithLifecycle()
 
     val overlaySettingsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -408,7 +433,8 @@ fun ApexIdUnbanScreen(
                                         onStopOverlayCommand = { viewModel.onStopButtonClicked(confirmFirst = true) },
                                         onAuthorizeShizuku = { viewModel.connectShizuku() },
                                         onOpenSetupGuide = { viewModel.setSetupGuideVisible(true) },
-                                        onLogoutSession = { viewModel.logoutUserLicenseSession() }
+                                        onLogoutSession = fullLogoutAction,
+                                        githubSyncStatus = githubSyncStatus
                                     )
                                 }
 
@@ -456,7 +482,7 @@ fun ApexIdUnbanScreen(
                                         onClearTerminalLogs = { viewModel.clearTerminalLogs() },
                                         onUpdateSettings = { transform -> viewModel.updateSettings(transform) },
                                         onClearOperationHistory = { viewModel.clearOperationHistory() },
-                                        onLogoutSession = { viewModel.logoutUserLicenseSession() },
+                                        onLogoutSession = fullLogoutAction,
                                         autoLockRemainingSeconds = autoLockRemainingSeconds,
                                         isAutoLockWarning = isAutoLockWarning,
                                         versionName = BuildConfig.VERSION_NAME
@@ -513,7 +539,8 @@ fun ApexIdUnbanScreen(
                                         activeLicenseRecord = activeLicenseRecord,
                                         versionName = BuildConfig.VERSION_NAME,
                                         onUpdateSettings = { transform -> viewModel.updateSettings(transform) },
-                                        onLogoutSession = { viewModel.logoutUserLicenseSession() }
+                                        onLogoutSession = fullLogoutAction,
+                                        githubSyncStatus = githubSyncStatus
                                     )
                                 }
                             }

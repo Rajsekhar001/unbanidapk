@@ -53,6 +53,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -72,11 +74,16 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.cloud.AdminConfig
+import com.example.cloud.ApexGoogleSignInButton
 import com.example.cloud.AppControlState
 import com.example.cloud.GlobalAppConfig
+import com.example.cloud.GoogleAuthHelper
 import com.example.cloud.LicenseKeyRecord
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 import com.example.ui.theme.ApexBorder
 import com.example.ui.theme.ApexCardBg
 import com.example.ui.theme.ApexChampagneGold
@@ -182,13 +189,13 @@ fun ApexLicenseActivationScreen(
                     )
                 }
 
-                // Luxury Gold Heading + VIP Subtitle
+                // Luxury Gold Heading + VIP Subtitle + Free Fire India Headline
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = "APEX ID UNBAN",
+                        text = AdminConfig.APP_DISPLAY_NAME,
                         style = MaterialTheme.typography.headlineMedium.merge(
                             TextStyle(brush = goldTitleBrush)
                         ),
@@ -208,6 +215,26 @@ fun ApexLicenseActivationScreen(
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.1.sp,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        )
+                    }
+                    Surface(
+                        color = ApexDangerContainer.copy(alpha = 0.72f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.2.dp, ApexChampagneGold),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("free_fire_india_headline")
+                    ) {
+                        Text(
+                            text = AdminConfig.FREE_FIRE_INDIA_HEADLINE,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = ApexChampagneGold,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 1.2.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
                         )
                     }
                 }
@@ -433,8 +460,95 @@ fun ApexLicenseActivationScreen(
                     }
                 }
 
+                // Firebase Auth Google Sign-In Section
+                val authContext = LocalContext.current
+                val authScope = rememberCoroutineScope()
+                val credentialManager = remember(authContext) { CredentialManager.create(authContext) }
+                var firebaseAuthEmail by remember {
+                    mutableStateOf(
+                        try {
+                            Firebase.auth.currentUser?.email ?: Firebase.auth.currentUser?.uid
+                        } catch (_: Throwable) {
+                            null
+                        }
+                    )
+                }
+                var googleAuthMessage by remember { mutableStateOf<String?>(null) }
+
+                HorizontalDivider(color = ApexBorder)
+
+                if (!firebaseAuthEmail.isNullOrBlank()) {
+                    Surface(
+                        color = ApexEmeraldContainer,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, ApexPrimaryEmerald),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("firebase_auth_signed_in_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "FIREBASE GOOGLE AUTH VERIFIED",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ApexPrimaryEmerald,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    text = firebaseAuthEmail.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = ApexTextPrimary
+                                )
+                            }
+                            TextButton(
+                                onClick = {
+                                    GoogleAuthHelper.signOutGoogleAuth(
+                                        credentialManager = credentialManager,
+                                        scope = authScope
+                                    ) {
+                                        firebaseAuthEmail = null
+                                        googleAuthMessage = "Signed out from Google Auth."
+                                    }
+                                },
+                                modifier = Modifier.testTag("google_sign_out_button")
+                            ) {
+                                Text("SIGN OUT", color = ApexChampagneGold, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                } else {
+                    ApexGoogleSignInButton(
+                        onAuthSuccess = {
+                            firebaseAuthEmail = try {
+                                Firebase.auth.currentUser?.email ?: Firebase.auth.currentUser?.uid
+                            } catch (_: Throwable) {
+                                "Verified"
+                            }
+                            googleAuthMessage = null
+                        },
+                        onAuthError = { err ->
+                            googleAuthMessage = err
+                        }
+                    )
+                }
+
+                if (!googleAuthMessage.isNullOrBlank()) {
+                    Text(
+                        text = googleAuthMessage.orEmpty(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ApexCyanAccent,
+                        textAlign = TextAlign.Center
+                    )
+                }
+
                 Text(
-                    text = "Backend SHA-256 credential validation • Session protected by Keystore AES-256-GCM.",
+                    text = "Backend SHA-256 & Firebase Google Auth verification • Session protected by Keystore AES-256-GCM.",
                     style = MaterialTheme.typography.labelSmall,
                     color = ApexTextMuted,
                     textAlign = TextAlign.Center

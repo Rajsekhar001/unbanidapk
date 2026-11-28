@@ -206,9 +206,9 @@ fun ApexTerminalHeroHeader(
                         )
                     }
                     Spacer(modifier = Modifier.width(12.dp))
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(
-                            text = "APEX ID UNBAN VIP",
+                            text = AdminConfig.APP_DISPLAY_NAME,
                             style = MaterialTheme.typography.titleLarge,
                             color = ApexChampagneGold,
                             fontWeight = FontWeight.ExtraBold
@@ -219,6 +219,22 @@ fun ApexTerminalHeroHeader(
                             color = ApexPrimaryEmerald,
                             fontWeight = FontWeight.SemiBold
                         )
+                        Surface(
+                            color = Color(0x553B1016),
+                            shape = RoundedCornerShape(6.dp),
+                            border = BorderStroke(1.dp, ApexChampagneGold)
+                        ) {
+                            Text(
+                                text = AdminConfig.FREE_FIRE_INDIA_HEADLINE,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ApexChampagneGold,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 0.8.sp,
+                                modifier = Modifier
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    .testTag("hero_free_fire_india_headline")
+                            )
+                        }
                     }
                 }
 
@@ -2111,11 +2127,18 @@ fun ApexFullScreenTerminalConsole(
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             Text(
-                                text = "APEX // ID RECOVERY TERMINAL",
+                                text = "APEX UNBAN // TERMINAL",
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 13.sp,
                                 color = ApexChampagneGold
+                            )
+                            Text(
+                                text = AdminConfig.FREE_FIRE_INDIA_HEADLINE,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 10.sp,
+                                color = ApexAmberWarning
                             )
                             Text(
                                 text = "STATUS: $statusLabel",

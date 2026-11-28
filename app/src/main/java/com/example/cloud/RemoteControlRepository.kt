@@ -466,6 +466,7 @@ class RemoteControlRepository(
                     "updateDescription" to defaultCfg.updateDescription,
                     "maintenanceMode" to defaultCfg.maintenanceMode,
                     "updateLink" to defaultCfg.updateLink,
+                    "githubServerUrl" to defaultCfg.githubServerUrl,
                     "autoLockEnabled" to defaultCfg.autoLockEnabled,
                     "autoLockDurationHours" to defaultCfg.autoLockDurationHours,
                     "autoLockAtMillis" to (System.currentTimeMillis() + AdminConfig.DEFAULT_AUTO_LOCK_DURATION_MILLIS),
@@ -611,6 +612,32 @@ class RemoteControlRepository(
         }
     }
 
+    suspend fun updateRemoteGitHubServerUrl(
+        githubServerUrl: String,
+        currentConfigVersion: Long
+    ): Result<Pair<String, Long>> {
+        val path = "${AdminConfig.APP_CONFIG_COLLECTION}/${AdminConfig.APP_CONFIG_GLOBAL_DOC}"
+        val cleanUrl = AdminConfig.normalizeGitHubServerUrl(githubServerUrl).take(1024)
+        val nextVersion = maxOf(1L, currentConfigVersion + 1L)
+        val payload = hashMapOf<String, Any>(
+            "githubServerUrl" to cleanUrl,
+            "configVersion" to nextVersion,
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        return try {
+            globalAppConfigRef.set(payload, SetOptions.merge()).await()
+            Result.success(cleanUrl to nextVersion)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            try {
+                handleFirestoreError(e, OperationType.WRITE, path)
+            } catch (_: Throwable) {
+            }
+            Result.failure(e)
+        }
+    }
+
     suspend fun updateRemoteAutoLockConfig(
         enabled: Boolean,
         durationHours: Int,
@@ -656,7 +683,7 @@ class RemoteControlRepository(
 
     private fun parseGlobalAppConfig(doc: DocumentSnapshot): GlobalAppConfig {
         val rawUrl = doc.getString("serverUrl")?.trim().orEmpty()
-        val url = if (rawUrl.isEmpty() || rawUrl.contains("fack-id-unban.vercel.app")) {
+        val url = if (AdminConfig.isLegacyOrEmptyServerUrl(rawUrl)) {
             AdminConfig.DEFAULT_SERVER_URL
         } else {
             rawUrl
@@ -674,6 +701,7 @@ class RemoteControlRepository(
         } else {
             rawUpdateLink
         }
+        val rawGitHubUrl = doc.getString("githubServerUrl")?.trim().orEmpty()
         return GlobalAppConfig(
             configFileName = AdminConfig.DEFAULT_CONFIG_FILE_NAME,
             configContent = content,
@@ -687,7 +715,7 @@ class RemoteControlRepository(
             minimumAppVersion = (doc.getLong("minimumAppVersion") ?: 1L).toInt(),
             latestAppVersion = (doc.getLong("latestAppVersion") ?: 1L).toInt(),
             updateDescription = doc.getString("updateDescription")
-                ?: "APEX ID UNBAN VIP — Cybersecurity Configuration & Shizuku Deployment Terminal.",
+                ?: "APEX UNBAN — Free Fire India Cybersecurity Configuration & Shizuku Deployment Terminal.",
             maintenanceMode = doc.getBoolean("maintenanceMode") ?: false,
             isAppLocked = doc.getBoolean("isAppLocked") ?: (doc.getBoolean("maintenanceMode") ?: false),
             commonAccessKeyHash = doc.getString("commonAccessKeyHash")?.takeIf { AdminConfig.isSha256Hex(it) }
@@ -696,6 +724,7 @@ class RemoteControlRepository(
                 ?: AdminConfig.DEFAULT_USER_ACCESS_KEY_MASKED,
             deviceVerificationRequired = doc.getBoolean("deviceVerificationRequired") ?: true,
             updateLink = resolvedUpdateLink,
+            githubServerUrl = rawGitHubUrl,
             autoLockEnabled = doc.getBoolean("autoLockEnabled") ?: true,
             autoLockDurationHours = (doc.getLong("autoLockDurationHours") ?: AdminConfig.DEFAULT_AUTO_LOCK_DURATION_HOURS.toLong())
                 .toInt()

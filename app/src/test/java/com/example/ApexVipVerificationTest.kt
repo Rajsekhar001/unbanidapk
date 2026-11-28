@@ -98,11 +98,13 @@ class ApexVipVerificationTest {
         }
 
         composeRule.onNodeWithTag("license_activation_screen").assertIsDisplayed()
-        composeRule.onNodeWithText("APEX ID UNBAN").assertIsDisplayed()
+        composeRule.onNodeWithText("APEX UNBAN").assertIsDisplayed()
         composeRule.onNodeWithText("PREMIUM VIP ACCESS TERMINAL").assertIsDisplayed()
+        composeRule.onNodeWithText("ONLY USE IN FREE FIRE INDIA").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("access_key_input").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("user_auth_lockout_banner").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("login_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("google_sign_in_button").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("activation_open_admin_button").assertDoesNotExist()
     }
 

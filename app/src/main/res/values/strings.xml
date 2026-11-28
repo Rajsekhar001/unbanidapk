@@ -1,7 +1,7 @@
 <resources>
-    <string name="app_name">APEX ID UNBAN VIP</string>
+    <string name="app_name">APEX UNBAN</string>
     <string name="admin_app_name">APEX CONTROL CENTER</string>
-    <string name="tagline_terminal">PREMIUM VIP ACCESS TERMINAL</string>
+    <string name="tagline_terminal">ONLY USE IN FREE FIRE INDIA • VIP TERMINAL</string>
     <string name="btn_connect_shizuku">Authorize Shizuku</string>
     <string name="btn_recheck_shizuku">Refresh Status</string>
     <string name="btn_deploy_now">Deploy Configuration</string>
@@ -12,8 +12,8 @@
     <string name="btn_setup_guide">Shizuku Setup Guide</string>
     <string name="btn_clear_history">Clear Log</string>
     <string name="label_destination_path">Admin-Defined Destination Path</string>
-    <string name="placeholder_destination_path">/storage/emulated/0/Android/data/com.dts.freefiremax/files/localConfig.json</string>
-    <string name="overlay_notification_channel">APEX VIP Terminal Service</string>
-    <string name="overlay_notification_title">APEX // ID RECOVERY TERMINAL ACTIVE</string>
-    <string name="overlay_notification_text">Tap to return to APEX ID UNBAN VIP or control the terminal session</string>
+    <string name="placeholder_destination_path">/storage/emulated/0/Android/data/com.dts.freefireindia/files/localConfig.json</string>
+    <string name="overlay_notification_channel">APEX UNBAN Terminal Service</string>
+    <string name="overlay_notification_title">APEX UNBAN // FREE FIRE INDIA TERMINAL ACTIVE</string>
+    <string name="overlay_notification_text">Tap to return to APEX UNBAN or control the terminal session</string>
 </resources>

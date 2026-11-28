@@ -98,6 +98,7 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
     val securityWarningMessage: StateFlow<String?> = coordinator.securityWarningMessage
     val encryptionSecurityStatus: StateFlow<EncryptionSecurityStatus> = coordinator.encryptionSecurityStatus
     val firebaseDiagnostics: StateFlow<FirebaseDiagnosticsState> = coordinator.firebaseDiagnosticsState
+    val githubSyncStatus: StateFlow<String> = coordinator.githubSyncStatus
 
     val enteredGameUid: StateFlow<String> = coordinator.enteredGameUid
     val validatedGameUid: StateFlow<String?> = coordinator.validatedGameUid
@@ -453,6 +454,30 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
                 "FILE PATH UPDATED IN FIREBASE: ${res.getOrNull()} — all users will deploy to this path."
             } else {
                 "PATH UPDATE ERROR: ${res.exceptionOrNull()?.message ?: "Failed to update file path"}"
+            }
+        }
+    }
+
+    fun saveAndSyncGitHubServerUrl(rawUrl: String) {
+        viewModelScope.launch {
+            _adminStatusMessage.value = "Saving & syncing GitHub Server URL..."
+            val res = coordinator.saveAndSyncGitHubServerUrl(rawUrl)
+            _adminStatusMessage.value = if (res.isSuccess) {
+                res.getOrNull() ?: "GitHub Server URL saved."
+            } else {
+                "GITHUB SERVER ERROR: ${res.exceptionOrNull()?.message ?: "Failed to sync GitHub server"}"
+            }
+        }
+    }
+
+    fun syncGitHubServerNow() {
+        viewModelScope.launch {
+            _adminStatusMessage.value = "Fetching remote configuration from GitHub server..."
+            val res = coordinator.syncFromGitHubServer()
+            _adminStatusMessage.value = if (res.isSuccess) {
+                "GITHUB SERVER SYNCED: ${res.getOrNull()?.sourceUrl}"
+            } else {
+                "GITHUB SYNC ERROR: ${res.exceptionOrNull()?.message ?: "Unable to fetch GitHub config"}"
             }
         }
     }

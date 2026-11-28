@@ -53,6 +53,11 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,11 +72,16 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.credentials.CredentialManager
 import com.example.cloud.AdminConfig
+import com.example.cloud.ApexGoogleSignInButton
 import com.example.cloud.GlobalAppConfig
+import com.example.cloud.GoogleAuthHelper
 import com.example.cloud.LicenseKeyRecord
 import com.example.cloud.UidRequestRecord
 import com.example.cloud.UidRequestStatus
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 import com.example.data.ApexSettings
 import com.example.data.DestinationValidationState
 import com.example.data.EncryptionSecurityStatus
@@ -125,6 +135,7 @@ fun VipDashboardTab(
     onAuthorizeShizuku: () -> Unit,
     onOpenSetupGuide: () -> Unit,
     onLogoutSession: () -> Unit,
+    githubSyncStatus: String = "NOT CONFIGURED",
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -293,7 +304,7 @@ fun VipDashboardTab(
                     }
                 }
 
-                // Cloud Sync & Shizuku Quick Indicators
+                // Cloud Sync, GitHub Server & Shizuku Quick Indicators
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -305,16 +316,27 @@ fun VipDashboardTab(
                         modifier = Modifier.weight(1f)
                     )
                     VipTelemetryChip(
+                        label = "GITHUB SRV",
+                        value = if (globalConfig.githubServerUrl.isNotBlank()) "LINKED" else "STANDBY",
+                        accent = if (globalConfig.githubServerUrl.isNotBlank()) ApexCyanAccent else ApexTextSecondary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    VipTelemetryChip(
                         label = "SHIZUKU",
                         value = shizukuState.statusTitle,
                         accent = if (shizukuState.isAuthorized) ApexPrimaryEmerald else ApexLuxuryGold,
                         modifier = Modifier.weight(1f)
                     )
-                    VipTelemetryChip(
-                        label = "OVERLAY",
-                        value = if (isOverlayServiceRunning) "ACTIVE" else "STANDBY",
-                        accent = if (isOverlayServiceRunning) ApexCyanAccent else ApexTextSecondary,
-                        modifier = Modifier.weight(1f)
+                }
+
+                if (globalConfig.githubServerUrl.isNotBlank()) {
+                    Text(
+                        text = "GitHub Server: $githubSyncStatus",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = ApexCyanAccent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -801,8 +823,23 @@ fun SettingsTab(
     versionName: String,
     onUpdateSettings: ((ApexSettings) -> ApexSettings) -> Unit,
     onLogoutSession: () -> Unit,
+    githubSyncStatus: String = "NOT CONFIGURED",
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+    var firebaseUserLabel by remember {
+        mutableStateOf(
+            try {
+                Firebase.auth.currentUser?.email ?: Firebase.auth.currentUser?.uid
+            } catch (_: Throwable) {
+                null
+            }
+        )
+    }
+    var authStatusFeedback by remember { mutableStateOf<String?>(null) }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -815,6 +852,76 @@ fun SettingsTab(
             settings = settings,
             onUpdateSettings = onUpdateSettings
         )
+
+        Surface(
+            color = ApexCardBg,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, ApexGoldBorder, RoundedCornerShape(16.dp))
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "FIREBASE AUTH & GITHUB SERVER",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = ApexCyanAccent,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = "GitHub Remote Server: $githubSyncStatus",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = ApexTextPrimary
+                )
+                if (!firebaseUserLabel.isNullOrBlank()) {
+                    Text(
+                        text = "Google Account: $firebaseUserLabel",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = ApexPrimaryEmerald
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            GoogleAuthHelper.signOutGoogleAuth(credentialManager, scope) {
+                                firebaseUserLabel = null
+                                authStatusFeedback = "Google Auth signed out."
+                            }
+                        },
+                        border = BorderStroke(1.dp, ApexDangerRed),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("settings_google_sign_out_button")
+                    ) {
+                        Text("SIGN OUT GOOGLE AUTH", color = ApexDangerRed, fontWeight = FontWeight.Bold)
+                    }
+                } else {
+                    ApexGoogleSignInButton(
+                        onAuthSuccess = {
+                            firebaseUserLabel = try {
+                                Firebase.auth.currentUser?.email ?: Firebase.auth.currentUser?.uid
+                            } catch (_: Throwable) {
+                                "Verified"
+                            }
+                            authStatusFeedback = null
+                        },
+                        onAuthError = { err ->
+                            authStatusFeedback = err
+                        }
+                    )
+                }
+                if (!authStatusFeedback.isNullOrBlank()) {
+                    Text(
+                        text = authStatusFeedback.orEmpty(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ApexChampagneGold
+                    )
+                }
+            }
+        }
 
         Surface(
             color = ApexCardBg,

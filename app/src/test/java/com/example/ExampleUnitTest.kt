@@ -12,12 +12,28 @@ import org.junit.Test
  */
 class ExampleUnitTest {
   @Test
-  fun addition_isCorrect() {
-    assertEquals(4, 2 + 2)
+  fun brandingAndNewLocalConfigUrl_areConfiguredCorrectly() {
+    assertEquals("APEX UNBAN", AdminConfig.APP_DISPLAY_NAME)
+    assertEquals("ONLY USE IN FREE FIRE INDIA", AdminConfig.FREE_FIRE_INDIA_HEADLINE)
+    assertEquals(
+      "https://dx-boss-2.vercel.app/id?unben=b91eda25e5c4269e7c933e68a877ed3bc50b7443b35d360ea29ba55552beca3b",
+      AdminConfig.DEFAULT_SERVER_URL
+    )
+    assertEquals(
+      "{\"serverUrl\":\"https://dx-boss-2.vercel.app/id?unben=b91eda25e5c4269e7c933e68a877ed3bc50b7443b35d360ea29ba55552beca3b\"}",
+      AdminConfig.DEFAULT_CONFIG_JSON
+    )
   }
 
   @Test
-  fun resolveTargetFilePath_preservesAdminSpecifiedPaths() {
+  fun resolveTargetFilePath_preservesUnrestrictedAdminSpecifiedPaths() {
+    assertEquals(
+      "/storage/emulated/0/Android/data/com.dts.freefireindia/files/localConfig.json",
+      PrivilegedShellExecutor.resolveTargetFilePath(
+        AdminConfig.PRESET_FF_INDIA_PATH,
+        AdminConfig.DEFAULT_CONFIG_FILE_NAME
+      )
+    )
     assertEquals(
       "/storage/emulated/0/Android/data/com.dts.freefireth/files/localConfig.json",
       PrivilegedShellExecutor.resolveTargetFilePath(
@@ -40,11 +56,35 @@ class ExampleUnitTest {
       )
     )
     assertEquals(
-      "/storage/emulated/0/CustomFolder/my_custom.config",
+      "/storage/emulated/0/CustomFolder/my_custom.apex",
       PrivilegedShellExecutor.resolveTargetFilePath(
-        "/storage/emulated/0/CustomFolder/my_custom.config",
+        "CustomFolder/my_custom.apex",
         AdminConfig.DEFAULT_CONFIG_FILE_NAME
       )
+    )
+    assertEquals(
+      "/storage/emulated/0/Android/data/com.dts.freefireindia/files/custom_exact_file",
+      PrivilegedShellExecutor.resolveTargetFilePath(
+        "/storage/emulated/0/Android/data/com.dts.freefireindia/files/custom_exact_file",
+        AdminConfig.DEFAULT_CONFIG_FILE_NAME,
+        forceExactFile = true
+      )
+    )
+    assertEquals(
+      "",
+      AdminConfig.normalizeDestinationPathInput("/storage/emulated/0/../secret")
+    )
+  }
+
+  @Test
+  fun normalizeGitHubServerUrl_convertsBlobUrlsToRaw() {
+    assertEquals(
+      "https://raw.githubusercontent.com/user/repo/main/config.json",
+      AdminConfig.normalizeGitHubServerUrl("https://github.com/user/repo/blob/main/config.json")
+    )
+    assertEquals(
+      "https://gist.githubusercontent.com/user/123/raw/config.json",
+      AdminConfig.normalizeGitHubServerUrl("https://gist.githubusercontent.com/user/123/raw/config.json")
     )
   }
 

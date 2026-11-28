@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "APEX ID UNBAN VIP"
+rootProject.name = "APEX UNBAN"
 
 include(":app")

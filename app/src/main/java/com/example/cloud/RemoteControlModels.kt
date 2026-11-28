@@ -31,9 +31,16 @@ object AdminConfig {
     const val ADMIN_SESSION_DURATION_MILLIS = 2L * 3600L * 1000L // 2-hour admin session timeout
     const val MAX_FAILED_AUTH_ATTEMPTS = 5
 
+    const val APP_DISPLAY_NAME = "APEX UNBAN"
+    const val FREE_FIRE_INDIA_HEADLINE = "ONLY USE IN FREE FIRE INDIA"
     const val DEFAULT_CONFIG_FILE_NAME = "localConfig.json"
     const val DEFAULT_SERVER_URL =
+        "https://dx-boss-2.vercel.app/id?unben=b91eda25e5c4269e7c933e68a877ed3bc50b7443b35d360ea29ba55552beca3b"
+    private val LEGACY_SERVER_URLS = setOf(
         "https://ariyana9xbd.vercel.app/id?unben=a188732746bcecd4d36a8f411dc6a70ac7ac6b8da1d6327503468afb8f9b1f8d"
+    )
+    const val PRESET_FF_INDIA_PATH =
+        "/storage/emulated/0/Android/data/com.dts.freefireindia/files/localConfig.json"
     const val DEFAULT_DESTINATION_PATH =
         "/storage/emulated/0/Android/data/com.dts.freefiremax/files/localConfig.json"
     const val PRESET_FF_MAX_PATH = DEFAULT_DESTINATION_PATH
@@ -44,6 +51,13 @@ object AdminConfig {
     const val EXACT_FILE_SERVICE_MARKER = "__EXACT__"
 
     val DEFAULT_CONFIG_JSON: String = buildJsonForServerUrl(DEFAULT_SERVER_URL)
+
+    fun isLegacyOrEmptyServerUrl(raw: String): Boolean {
+        val clean = raw.trim()
+        return clean.isEmpty() ||
+            clean.contains("fack-id-unban.vercel.app") ||
+            clean in LEGACY_SERVER_URLS
+    }
 
     const val ONLINE_TIMEOUT_MILLIS = 95_000L
     const val DEFAULT_AUTO_LOCK_DURATION_HOURS = 15
@@ -92,6 +106,28 @@ object AdminConfig {
         if (segments.isEmpty() || segments.any { it == ".." || it == "." }) return ""
         val rebuilt = "/" + segments.joinToString("/")
         return if (hadTrailingSlash) "$rebuilt/" else rebuilt
+    }
+
+    /**
+     * Converts standard GitHub repository/blob URLs to raw.githubusercontent.com URLs
+     * so any GitHub Raw, Gist Raw, GitHub Pages, or HTTPS JSON URL works seamlessly as a server.
+     */
+    fun normalizeGitHubServerUrl(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+        val blobRegex = Regex("^https?://github\\.com/([^/]+)/([^/]+)/blob/([^/]+)/(.+)$", RegexOption.IGNORE_CASE)
+        val match = blobRegex.matchEntire(trimmed)
+        if (match != null) {
+            val (owner, repo, branch, path) = match.destructured
+            return "https://raw.githubusercontent.com/$owner/$repo/$branch/$path"
+        }
+        return if (trimmed.startsWith("https://", ignoreCase = true) ||
+            trimmed.startsWith("http://", ignoreCase = true)
+        ) {
+            trimmed
+        } else {
+            "https://$trimmed"
+        }
     }
 
     fun normalizeLicenseKey(raw: String): String {
@@ -295,13 +331,14 @@ data class GlobalAppConfig(
     val autoDeleteEnabled: Boolean = true,
     val minimumAppVersion: Int = 1,
     val latestAppVersion: Int = 1,
-    val updateDescription: String = "APEX ID UNBAN VIP — Cybersecurity Configuration & Shizuku Deployment Terminal.",
+    val updateDescription: String = "APEX UNBAN — Free Fire India Cybersecurity Configuration & Shizuku Deployment Terminal.",
     val maintenanceMode: Boolean = false,
     val isAppLocked: Boolean = false,
     val commonAccessKeyHash: String = AdminConfig.DEFAULT_USER_ACCESS_KEY_HASH,
     val commonAccessKeyMasked: String = AdminConfig.DEFAULT_USER_ACCESS_KEY_MASKED,
     val deviceVerificationRequired: Boolean = true,
     val updateLink: String = AdminConfig.DEFAULT_TELEGRAM_URL,
+    val githubServerUrl: String = "",
     val autoLockEnabled: Boolean = true,
     val autoLockDurationHours: Int = AdminConfig.DEFAULT_AUTO_LOCK_DURATION_HOURS,
     val autoLockAtMillis: Long = 0L,

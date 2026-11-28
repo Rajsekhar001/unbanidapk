@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -95,12 +96,15 @@ import com.example.cloud.AdminConfig
 import com.example.cloud.AppControlState
 import com.example.cloud.CollectionDiagnosticResult
 import com.example.cloud.CustomDurationUnit
+import com.example.cloud.DestinationPathMode
 import com.example.cloud.DevicePresenceSummary
 import com.example.cloud.FirebaseDiagnosticsState
 import com.example.cloud.FirebaseUsageStats
+import com.example.cloud.GitHubServerClient
 import com.example.cloud.LicenseDurationPreset
 import com.example.cloud.LicenseKeyRecord
 import com.example.data.AdminNavTab
+import com.example.shizuku.PrivilegedShellExecutor
 import com.example.ui.theme.ApexAmberWarning
 import com.example.ui.theme.ApexBorderSubtle
 import com.example.ui.theme.ApexCoralError
@@ -1204,7 +1208,9 @@ private fun AdminAppControlSection(
             }
         }
 
-        // 2. Remote Destination File Path Control Card (Synced to all user devices via Firebase)
+        // 2. Remote Destination File Path Control Card (Unrestricted Admin Paths Synced via Firebase)
+        val githubSyncStatus by viewModel.githubSyncStatus.collectAsStateWithLifecycle()
+        val context = LocalContext.current
         Surface(
             color = ApexElevatedCard,
             shape = RoundedCornerShape(14.dp),
@@ -1216,8 +1222,41 @@ private fun AdminAppControlSection(
             var destinationPathInput by rememberSaveable(globalConfig.destinationPath) {
                 mutableStateOf(globalConfig.destinationPath.ifBlank { AdminConfig.DEFAULT_DESTINATION_PATH })
             }
-            val trimmedPath = destinationPathInput.trim()
-            val isValidUnixPath = trimmedPath.startsWith("/") && trimmedPath.length >= 2
+            var pathMode by rememberSaveable(globalConfig.destinationPath, globalConfig.exactFilePathMode) {
+                mutableStateOf(
+                    when {
+                        globalConfig.exactFilePathMode -> DestinationPathMode.EXACT_FILE
+                        globalConfig.destinationPath.trim().endsWith("/") -> DestinationPathMode.FOLDER
+                        else -> DestinationPathMode.AUTO
+                    }
+                )
+            }
+            val normalizedPath = AdminConfig.normalizeDestinationPathInput(destinationPathInput)
+            val isValidCustomPath = normalizedPath.isNotEmpty() && !normalizedPath.contains("..")
+            val finalPathToSave = remember(normalizedPath, pathMode) {
+                if (normalizedPath.isEmpty()) {
+                    ""
+                } else {
+                    when (pathMode) {
+                        DestinationPathMode.FOLDER -> {
+                            if (normalizedPath.endsWith("/")) normalizedPath else "$normalizedPath/"
+                        }
+                        DestinationPathMode.EXACT_FILE -> normalizedPath.trimEnd('/')
+                        DestinationPathMode.AUTO -> normalizedPath
+                    }
+                }
+            }
+            val previewResolvedPath = remember(finalPathToSave, pathMode) {
+                if (finalPathToSave.isEmpty()) {
+                    "INVALID PATH"
+                } else {
+                    PrivilegedShellExecutor.resolveTargetFilePath(
+                        rawDestinationPath = finalPathToSave,
+                        sourceFileName = AdminConfig.DEFAULT_CONFIG_FILE_NAME,
+                        forceExactFile = pathMode == DestinationPathMode.EXACT_FILE
+                    )
+                }
+            }
 
             Column(
                 modifier = Modifier.padding(14.dp),
@@ -1244,7 +1283,7 @@ private fun AdminAppControlSection(
                         )
                     }
                     Text(
-                        text = "FIREBASE SYNC",
+                        text = "ANY PATH ALLOWED",
                         style = MaterialTheme.typography.labelSmall,
                         color = ApexNeonGreen,
                         fontWeight = FontWeight.Bold
@@ -1253,7 +1292,7 @@ private fun AdminAppControlSection(
                 HorizontalDivider(color = ApexBorderSubtle)
 
                 Text(
-                    text = "Set the deployment file path here. All user devices automatically deploy localConfig.json to this exact path.",
+                    text = "Admin can enter ANY absolute, /sdcard, relative (e.g. Download/my.cfg), custom extension, or folder path. All user devices deploy localConfig.json to that exact target.",
                     style = MaterialTheme.typography.bodySmall,
                     color = ApexTextSecondary,
                     fontSize = 12.sp
@@ -1284,19 +1323,37 @@ private fun AdminAppControlSection(
                     )
                 }
 
-                Row(
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     FilterChip(
-                        selected = trimmedPath == AdminConfig.PRESET_FF_MAX_PATH,
-                        onClick = { destinationPathInput = AdminConfig.PRESET_FF_MAX_PATH },
+                        selected = normalizedPath == AdminConfig.PRESET_FF_INDIA_PATH,
+                        onClick = {
+                            destinationPathInput = AdminConfig.PRESET_FF_INDIA_PATH
+                            pathMode = DestinationPathMode.AUTO
+                        },
                         label = {
-                            Text(
-                                text = "FF MAX",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Text("FF INDIA", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = ApexNeonGreen,
+                            selectedLabelColor = Color.Black,
+                            containerColor = ApexObsidianBg,
+                            labelColor = ApexTextPrimary
+                        ),
+                        modifier = Modifier.testTag("admin_preset_ff_india_chip")
+                    )
+                    FilterChip(
+                        selected = normalizedPath == AdminConfig.PRESET_FF_MAX_PATH,
+                        onClick = {
+                            destinationPathInput = AdminConfig.PRESET_FF_MAX_PATH
+                            pathMode = DestinationPathMode.AUTO
+                        },
+                        label = {
+                            Text("FF MAX", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = ApexNeonGreen,
@@ -1307,14 +1364,13 @@ private fun AdminAppControlSection(
                         modifier = Modifier.testTag("admin_preset_ff_max_chip")
                     )
                     FilterChip(
-                        selected = trimmedPath == AdminConfig.PRESET_FF_NORMAL_PATH,
-                        onClick = { destinationPathInput = AdminConfig.PRESET_FF_NORMAL_PATH },
+                        selected = normalizedPath == AdminConfig.PRESET_FF_NORMAL_PATH,
+                        onClick = {
+                            destinationPathInput = AdminConfig.PRESET_FF_NORMAL_PATH
+                            pathMode = DestinationPathMode.AUTO
+                        },
                         label = {
-                            Text(
-                                text = "FF NORMAL",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Text("FF NORMAL", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = ApexCyanAccent,
@@ -1324,15 +1380,55 @@ private fun AdminAppControlSection(
                         ),
                         modifier = Modifier.testTag("admin_preset_ff_normal_chip")
                     )
+                    FilterChip(
+                        selected = normalizedPath == AdminConfig.PRESET_DOWNLOAD_PATH,
+                        onClick = {
+                            destinationPathInput = AdminConfig.PRESET_DOWNLOAD_PATH
+                            pathMode = DestinationPathMode.AUTO
+                        },
+                        label = {
+                            Text("DOWNLOADS", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = ApexAmberWarning,
+                            selectedLabelColor = Color.Black,
+                            containerColor = ApexObsidianBg,
+                            labelColor = ApexTextPrimary
+                        ),
+                        modifier = Modifier.testTag("admin_preset_downloads_chip")
+                    )
+                }
+
+                // Path Resolution Mode Selector
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DestinationPathMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = pathMode == mode,
+                            onClick = { pathMode = mode },
+                            label = {
+                                Text(mode.label, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = ApexCyanAccent,
+                                selectedLabelColor = Color.Black,
+                                containerColor = ApexObsidianBg,
+                                labelColor = ApexTextSecondary
+                            ),
+                            modifier = Modifier.testTag("admin_path_mode_${mode.name.lowercase()}")
+                        )
+                    }
                 }
 
                 OutlinedTextField(
                     value = destinationPathInput,
                     onValueChange = { destinationPathInput = it },
-                    label = { Text("User Target File Path") },
-                    placeholder = { Text(AdminConfig.DEFAULT_DESTINATION_PATH) },
+                    label = { Text("Any Custom File or Folder Path") },
+                    placeholder = { Text(AdminConfig.PRESET_FF_INDIA_PATH) },
                     singleLine = false,
-                    maxLines = 2,
+                    maxLines = 3,
                     trailingIcon = {
                         if (destinationPathInput.isNotEmpty()) {
                             IconButton(
@@ -1359,9 +1455,34 @@ private fun AdminAppControlSection(
                         .testTag("admin_destination_path_input")
                 )
 
-                if (destinationPathInput.isNotBlank() && !isValidUnixPath) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(ApexObsidianBg)
+                        .border(1.dp, ApexCyanAccent.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Text(
-                        text = "Invalid path: File path must start with '/' (e.g. /storage/emulated/0/...)",
+                        text = "RESOLVED TARGET ON USER DEVICES:",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ApexCyanAccent,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp
+                    )
+                    Text(
+                        text = previewResolvedPath,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = ApexTextPrimary,
+                        fontSize = 11.sp
+                    )
+                }
+
+                if (destinationPathInput.isNotBlank() && !isValidCustomPath) {
+                    Text(
+                        text = "Invalid path: Avoid '..' traversal and enter a valid file or folder path.",
                         style = MaterialTheme.typography.labelSmall,
                         color = ApexCoralError,
                         fontSize = 11.sp
@@ -1369,8 +1490,13 @@ private fun AdminAppControlSection(
                 }
 
                 Button(
-                    onClick = { viewModel.updateAdminDestinationPath(destinationPathInput) },
-                    enabled = !isBusy && isValidUnixPath,
+                    onClick = {
+                        viewModel.updateAdminDestinationPath(
+                            newPath = finalPathToSave,
+                            exactFilePathMode = pathMode == DestinationPathMode.EXACT_FILE
+                        )
+                    },
+                    enabled = !isBusy && isValidCustomPath,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = ApexCyanAccent,
                         contentColor = Color.Black
@@ -1384,6 +1510,161 @@ private fun AdminAppControlSection(
                     Icon(imageVector = Icons.Default.Save, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("SAVE FILE PATH TO FIREBASE", fontWeight = FontWeight.ExtraBold)
+                }
+            }
+        }
+
+        // 2B. GitHub Remote Server Control Card
+        Surface(
+            color = ApexElevatedCard,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.5.dp, ApexNeonGreen.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
+                .testTag("admin_github_server_card")
+        ) {
+            var githubUrlInput by rememberSaveable(globalConfig.githubServerUrl) {
+                mutableStateOf(globalConfig.githubServerUrl)
+            }
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.CloudDone,
+                            contentDescription = null,
+                            tint = ApexNeonGreen,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "GITHUB REMOTE SERVER CONTROL",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ApexNeonGreen,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                    Text(
+                        text = githubSyncStatus,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ApexCyanAccent,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                HorizontalDivider(color = ApexBorderSubtle)
+
+                Text(
+                    text = "Point to a GitHub Raw, Blob, Gist, or Pages JSON config file. GitHub Blob URLs are automatically converted to raw.githubusercontent.com and synced with Firebase.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ApexTextSecondary,
+                    fontSize = 12.sp
+                )
+
+                OutlinedTextField(
+                    value = githubUrlInput,
+                    onValueChange = { githubUrlInput = it },
+                    label = { Text("GitHub Raw / Blob Config JSON URL") },
+                    placeholder = { Text("https://raw.githubusercontent.com/<user>/<repo>/main/config.json") },
+                    singleLine = false,
+                    maxLines = 2,
+                    trailingIcon = {
+                        if (githubUrlInput.isNotEmpty()) {
+                            IconButton(onClick = { githubUrlInput = "" }) {
+                                Icon(
+                                    imageVector = Icons.Default.Clear,
+                                    contentDescription = "Clear GitHub URL",
+                                    tint = ApexTextSecondary
+                                )
+                            }
+                        }
+                    },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = ApexNeonGreen,
+                        unfocusedBorderColor = ApexBorderSubtle,
+                        focusedLabelColor = ApexNeonGreen,
+                        unfocusedLabelColor = ApexTextSecondary,
+                        focusedTextColor = ApexTextPrimary,
+                        unfocusedTextColor = ApexTextPrimary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_github_server_url_input")
+                )
+
+                Button(
+                    onClick = { viewModel.saveAndSyncGitHubServerUrl(githubUrlInput) },
+                    enabled = !isBusy,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ApexNeonGreen,
+                        contentColor = Color.Black
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("admin_save_github_server_button")
+                ) {
+                    Icon(imageVector = Icons.Default.CloudDone, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("SAVE & SYNC GITHUB SERVER", fontWeight = FontWeight.ExtraBold)
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { viewModel.syncGitHubServerNow() },
+                        enabled = !isBusy && globalConfig.githubServerUrl.isNotBlank(),
+                        border = BorderStroke(1.dp, ApexCyanAccent),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("admin_sync_github_now_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = null,
+                            tint = ApexCyanAccent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("SYNC NOW", color = ApexCyanAccent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            copyToClipboard(
+                                context = context,
+                                label = "GitHub Server JSON",
+                                text = GitHubServerClient.buildGitHubTemplateJson(globalConfig, controlState)
+                            )
+                        },
+                        border = BorderStroke(1.dp, ApexAmberWarning),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("admin_copy_github_template_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ContentCopy,
+                            contentDescription = null,
+                            tint = ApexAmberWarning,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("COPY JSON", color = ApexAmberWarning, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    }
                 }
             }
         }

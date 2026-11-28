@@ -333,7 +333,7 @@ fun FloatingOverlayCompactCard(
                     Spacer(modifier = Modifier.width(4.dp))
                     Column {
                         Text(
-                            text = "APEX // ID RECOVERY TERMINAL",
+                            text = "APEX UNBAN // TERMINAL",
                             fontFamily = FontFamily.Monospace,
                             fontSize = 10.sp,
                             color = if (isRedAlert) ApexDangerRed else ApexPrimaryEmerald,
@@ -347,7 +347,7 @@ fun FloatingOverlayCompactCard(
                             border = BorderStroke(0.6.dp, ApexGoldBorder)
                         ) {
                             Text(
-                                text = "APEX VIP ACCESS GRANTED",
+                                text = AdminConfig.FREE_FIRE_INDIA_HEADLINE,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 8.sp,
                                 color = ApexChampagneGold,
