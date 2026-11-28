@@ -482,19 +482,76 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun pushConfigToGitHubRepo(
+        repoInput: String,
+        branch: String,
+        filePath: String,
+        githubPatToken: String
+    ) {
+        viewModelScope.launch {
+            _adminStatusMessage.value = "Pushing 99% remote config JSON to GitHub..."
+            val res = coordinator.pushConfigToGitHubRepo(
+                repoInput = repoInput,
+                branch = branch,
+                filePath = filePath,
+                githubPatToken = githubPatToken
+            )
+            _adminStatusMessage.value = if (res.isSuccess) {
+                "99% CONFIG PUSHED TO GITHUB: ${res.getOrNull()}"
+            } else {
+                "GITHUB PUSH ERROR: ${res.exceptionOrNull()?.message ?: "Failed to push config to GitHub"}"
+            }
+        }
+    }
+
+    fun pushBackgroundVideoToGitHubRepo(
+        repoInput: String,
+        branch: String,
+        videoFilePath: String,
+        configFilePath: String,
+        githubPatToken: String
+    ) {
+        viewModelScope.launch {
+            _adminStatusMessage.value = "Uploading background MP4 to GitHub..."
+            val res = coordinator.pushBackgroundVideoToGitHubRepo(
+                repoInput = repoInput,
+                branch = branch,
+                videoFilePath = videoFilePath,
+                configFilePath = configFilePath,
+                githubPatToken = githubPatToken
+            )
+            _adminStatusMessage.value = if (res.isSuccess) {
+                "BACKGROUND VIDEO LIVE ON GITHUB: ${res.getOrNull()}"
+            } else {
+                "GITHUB VIDEO UPLOAD ERROR: ${res.exceptionOrNull()?.message ?: "Failed to upload video"}"
+            }
+        }
+    }
+
+    fun updateBackgroundVideoConfig(videoUrl: String, enabled: Boolean) {
+        viewModelScope.launch {
+            coordinator.updateBackgroundVideoConfig(videoUrl, enabled)
+            _adminStatusMessage.value = if (enabled) {
+                "Background video active. Push 99% config to GitHub to broadcast to all users."
+            } else {
+                "Background video paused locally. Push 99% config to broadcast."
+            }
+        }
+    }
+
     fun configureAdminAutoLock(enabled: Boolean, durationHours: Int = AdminConfig.DEFAULT_AUTO_LOCK_DURATION_HOURS) {
         viewModelScope.launch {
             _adminStatusMessage.value = if (enabled) {
-                "Setting $durationHours-hour auto-lock timer in Firebase..."
+                "Setting $durationHours-hour per-device update timer..."
             } else {
-                "Disabling $durationHours-hour auto-lock & unlocking app in Firebase..."
+                "Disabling $durationHours-hour auto-lock & unlocking app..."
             }
             val res = coordinator.configureAdminAutoLock(enabled, durationHours)
             _adminStatusMessage.value = if (res.isSuccess) {
                 if (enabled) {
-                    "AUTO-LOCK TIMER STARTED: App will lock automatically after $durationHours hours on all phones."
+                    "90H TIMER ACTIVE: Each device runs an independent $durationHours-hour window before requiring a new APK."
                 } else {
-                    "AUTO-LOCK DISABLED: App is unlocked across all devices."
+                    "AUTO-LOCK DISABLED: App is unlocked."
                 }
             } else {
                 "AUTO-LOCK ERROR: ${res.exceptionOrNull()?.message ?: "Failed to update auto-lock setting"}"
@@ -779,14 +836,14 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun reactivate15HourSession() {
+    fun reactivate90HourSession() {
         viewModelScope.launch {
-            _adminStatusMessage.value = "Reactivating 15-hour security lock window in Firebase..."
-            val res = coordinator.reactivate15HourSession()
+            _adminStatusMessage.value = "Resetting 90-hour per-device update window..."
+            val res = coordinator.reactivate90HourSession()
             _adminStatusMessage.value = if (res.isSuccess) {
-                "15-HOUR SESSION REACTIVATED: App unlocked and 15h countdown reset across all devices."
+                "90-HOUR SESSION REACTIVATED: App unlocked and 90h device countdown reset."
             } else {
-                "REACTIVATION ERROR: ${res.exceptionOrNull()?.message ?: "Failed to reactivate 15h session"}"
+                "REACTIVATION ERROR: ${res.exceptionOrNull()?.message ?: "Failed to reactivate 90h session"}"
             }
         }
     }

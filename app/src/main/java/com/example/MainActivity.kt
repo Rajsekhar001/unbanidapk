@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -47,6 +48,7 @@ import com.example.cloud.AdminConfig
 import com.example.cloud.GoogleAuthHelper
 import com.example.data.MainNavTab
 import com.example.ui.ApexAppFooter
+import com.example.ui.ApexBackgroundVideoLayer
 import com.example.ui.ApexBottomNavigationBar
 import com.example.ui.ApexConfirmationDialog
 import com.example.ui.ApexFullScreenTerminalConsole
@@ -277,6 +279,12 @@ fun ApexIdUnbanScreen(
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        ApexBackgroundVideoLayer(
+            videoUrl = globalAppConfig.backgroundVideoUrl,
+            enabled = globalAppConfig.backgroundVideoEnabled,
+            modifier = Modifier.fillMaxSize()
+        )
+
         val useNavigationRail = maxWidth >= 600.dp &&
             !isGlobalLocked &&
             !isDeviceLockedOrMaintenance &&
@@ -284,7 +292,7 @@ fun ApexIdUnbanScreen(
             !isLicenseExpired
 
         Scaffold(
-            containerColor = ApexMainBg,
+            containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets.safeDrawing,
             bottomBar = {
                 if (!useNavigationRail &&
@@ -303,9 +311,9 @@ fun ApexIdUnbanScreen(
             when {
                 isGlobalLocked -> {
                     val resolvedUrl = globalAppConfig.updateLink.trim().takeIf {
-                        it.isNotEmpty() && it != AdminConfig.LEGACY_TELEGRAM_URL
+                        !AdminConfig.isLegacyOrEmptyTelegramUrl(it)
                     } ?: appControlState.telegramUrl.trim().takeIf {
-                        it.isNotEmpty() && it != AdminConfig.LEGACY_TELEGRAM_URL
+                        !AdminConfig.isLegacyOrEmptyTelegramUrl(it)
                     } ?: AdminConfig.DEFAULT_TELEGRAM_URL
 
                     val isPureAutoLock = isAutoLockExpired && !appControlState.isWipedAndLocked && !globalAppConfig.isAppLocked
@@ -331,6 +339,8 @@ fun ApexIdUnbanScreen(
                     WipedTelegramLockScreen(
                         controlState = effectiveControlState,
                         wipedFilesCount = lastWipedFilesCount,
+                        apkDownloadUrl = globalAppConfig.apkDownloadUrl,
+                        installedVersionLabel = "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
                         modifier = Modifier.padding(innerPadding)
                     )
                 }

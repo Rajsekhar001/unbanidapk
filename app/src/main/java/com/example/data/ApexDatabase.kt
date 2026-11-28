@@ -1,6 +1,8 @@
 package com.example.data
 
 import android.content.Context
+import android.os.Build
+import android.provider.Settings
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Insert
@@ -10,6 +12,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import com.example.cloud.AdminConfig
 import com.example.cloud.AppControlState
+import com.example.cloud.DeviceTrialStamp
 import com.example.cloud.GlobalAppConfig
 import com.example.cloud.LicenseKeyRecord
 import com.example.cloud.UidRequestRecord
@@ -63,10 +66,43 @@ class ApexLocalRepository(
     private val historyDao: OperationHistoryDao,
     context: Context
 ) {
-    private val prefs = context.applicationContext.getSharedPreferences(
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences(
         "apex_manager_prefs",
         Context.MODE_PRIVATE
     )
+
+    init {
+        runUnlockAnd90hMigrationV2()
+    }
+
+    private fun runUnlockAnd90hMigrationV2() {
+        if (prefs.getBoolean(KEY_UNLOCK_MIGRATION_V2, false)) return
+        val editor = prefs.edit()
+        editor
+            .putBoolean(KEY_LOCKED_BY_ADMIN, false)
+            .putBoolean(KEY_CFG_APP_LOCKED, false)
+            .putBoolean(KEY_CFG_MAINTENANCE, false)
+            .putBoolean(KEY_CFG_DEPLOY_ENABLED, true)
+            .remove(KEY_LOCAL_AUTO_LOCK_DEADLINE)
+            .putLong(KEY_CFG_AUTO_LOCK_AT_MILLIS, 0L)
+            .putInt(KEY_CFG_AUTO_LOCK_HOURS, AdminConfig.DEFAULT_AUTO_LOCK_DURATION_HOURS)
+            .putInt(KEY_CFG_LATEST_VERSION, maxOf(prefs.getInt(KEY_CFG_LATEST_VERSION, 2), 2))
+            .putLong(KEY_CFG_AUTO_LOCK_RESET_VERSION, maxOf(prefs.getLong(KEY_CFG_AUTO_LOCK_RESET_VERSION, 3L), 3L))
+            .putLong(
+                KEY_LAST_EXECUTED_WIPE_VERSION,
+                maxOf(prefs.getLong(KEY_LAST_EXECUTED_WIPE_VERSION, 0L), prefs.getLong(KEY_WIPE_VERSION, 0L))
+            )
+        val currentUpdateLink = prefs.getString(KEY_CFG_UPDATE_LINK, "") ?: ""
+        if (AdminConfig.isLegacyOrEmptyTelegramUrl(currentUpdateLink)) {
+            editor.putString(KEY_CFG_UPDATE_LINK, AdminConfig.DEFAULT_TELEGRAM_URL)
+        }
+        val currentTg = prefs.getString(KEY_TELEGRAM_URL, "") ?: ""
+        if (AdminConfig.isLegacyOrEmptyTelegramUrl(currentTg)) {
+            editor.putString(KEY_TELEGRAM_URL, AdminConfig.DEFAULT_TELEGRAM_URL)
+        }
+        editor.putBoolean(KEY_UNLOCK_MIGRATION_V2, true).apply()
+    }
 
     val operationHistoryFlow: Flow<List<OperationHistoryEntity>> = historyDao.observeHistory()
 
@@ -138,7 +174,7 @@ class ApexLocalRepository(
         val dest = loadDestinationPath()
         val rawLink = prefs.getString(KEY_CFG_UPDATE_LINK, AdminConfig.DEFAULT_TELEGRAM_URL)
             ?: AdminConfig.DEFAULT_TELEGRAM_URL
-        val resolvedLink = if (rawLink.isBlank() || rawLink == AdminConfig.LEGACY_TELEGRAM_URL) {
+        val resolvedLink = if (AdminConfig.isLegacyOrEmptyTelegramUrl(rawLink)) {
             AdminConfig.DEFAULT_TELEGRAM_URL
         } else {
             rawLink
@@ -146,7 +182,7 @@ class ApexLocalRepository(
         val storedHours = prefs.getInt(
             KEY_CFG_AUTO_LOCK_HOURS,
             AdminConfig.DEFAULT_AUTO_LOCK_DURATION_HOURS
-        ).coerceIn(1, AdminConfig.DEFAULT_AUTO_LOCK_DURATION_HOURS)
+        ).coerceIn(1, 720)
 
         return GlobalAppConfig(
             configFileName = AdminConfig.DEFAULT_CONFIG_FILE_NAME,
@@ -159,7 +195,7 @@ class ApexLocalRepository(
             overlayEnabled = prefs.getBoolean(KEY_CFG_OVERLAY_ENABLED, true),
             autoDeleteEnabled = prefs.getBoolean(KEY_CFG_AUTO_DELETE, true),
             minimumAppVersion = prefs.getInt(KEY_CFG_MIN_VERSION, 1),
-            latestAppVersion = prefs.getInt(KEY_CFG_LATEST_VERSION, 1),
+            latestAppVersion = prefs.getInt(KEY_CFG_LATEST_VERSION, 2),
             updateDescription = prefs.getString(
                 KEY_CFG_UPDATE_DESC,
                 "APEX UNBAN — Free Fire India Cybersecurity Configuration & Shizuku Deployment Terminal."
@@ -175,11 +211,14 @@ class ApexLocalRepository(
                 AdminConfig.DEFAULT_USER_ACCESS_KEY_MASKED
             ) ?: AdminConfig.DEFAULT_USER_ACCESS_KEY_MASKED,
             updateLink = resolvedLink,
+            apkDownloadUrl = prefs.getString(KEY_CFG_APK_DOWNLOAD_URL, "") ?: "",
             githubServerUrl = prefs.getString(KEY_CFG_GITHUB_SERVER_URL, "") ?: "",
+            backgroundVideoUrl = prefs.getString(KEY_CFG_BG_VIDEO_URL, "") ?: "",
+            backgroundVideoEnabled = prefs.getBoolean(KEY_CFG_BG_VIDEO_ENABLED, true),
             autoLockEnabled = prefs.getBoolean(KEY_CFG_AUTO_LOCK_ENABLED, true),
             autoLockDurationHours = storedHours,
             autoLockAtMillis = prefs.getLong(KEY_CFG_AUTO_LOCK_AT_MILLIS, 0L),
-            autoLockResetVersion = prefs.getLong(KEY_CFG_AUTO_LOCK_RESET_VERSION, 2L),
+            autoLockResetVersion = prefs.getLong(KEY_CFG_AUTO_LOCK_RESET_VERSION, 3L),
             updatedAtMillis = prefs.getLong(KEY_CFG_UPDATED_AT, 0L)
         )
     }
@@ -202,7 +241,10 @@ class ApexLocalRepository(
             .putString(KEY_CFG_COMMON_KEY_HASH, config.commonAccessKeyHash)
             .putString(KEY_CFG_COMMON_KEY_MASKED, config.commonAccessKeyMasked)
             .putString(KEY_CFG_UPDATE_LINK, config.updateLink)
+            .putString(KEY_CFG_APK_DOWNLOAD_URL, config.apkDownloadUrl)
             .putString(KEY_CFG_GITHUB_SERVER_URL, config.githubServerUrl)
+            .putString(KEY_CFG_BG_VIDEO_URL, config.backgroundVideoUrl)
+            .putBoolean(KEY_CFG_BG_VIDEO_ENABLED, config.backgroundVideoEnabled)
             .putBoolean(KEY_CFG_AUTO_LOCK_ENABLED, config.autoLockEnabled)
             .putInt(KEY_CFG_AUTO_LOCK_HOURS, config.autoLockDurationHours)
             .putLong(KEY_CFG_AUTO_LOCK_AT_MILLIS, config.autoLockAtMillis)
@@ -215,11 +257,10 @@ class ApexLocalRepository(
         nowMillis: Long,
         durationHours: Int = AdminConfig.DEFAULT_AUTO_LOCK_DURATION_HOURS
     ): Long {
-        val safeHours = durationHours.coerceAtLeast(1)
+        val safeHours = durationHours.coerceIn(1, 720)
         val maxCap = nowMillis + (safeHours.toLong() * 3600L * 1000L)
         val existing = prefs.getLong(KEY_LOCAL_AUTO_LOCK_DEADLINE, 0L)
         if (existing > 0L) {
-            // Migrate any legacy >15h timer down to 15h cap cleanly
             if (existing > maxCap) {
                 prefs.edit().putLong(KEY_LOCAL_AUTO_LOCK_DEADLINE, maxCap).apply()
                 return maxCap
@@ -234,7 +275,7 @@ class ApexLocalRepository(
     }
 
     fun loadLocalAutoLockResetVersion(): Long {
-        return prefs.getLong(KEY_LOCAL_AUTO_LOCK_RESET_VERSION, 1L)
+        return prefs.getLong(KEY_LOCAL_AUTO_LOCK_RESET_VERSION, 3L)
     }
 
     fun resetLocalAutoLockDeadline(deadlineMillis: Long, resetVersion: Long) {
@@ -253,6 +294,133 @@ class ApexLocalRepository(
         return effective
     }
 
+    fun getHardwareDeviceFingerprintHash(): String {
+        val cached = prefs.getString(KEY_HARDWARE_FINGERPRINT_HASH, null)?.trim()
+        if (!cached.isNullOrEmpty() && AdminConfig.isSha256Hex(cached)) {
+            return cached
+        }
+        val androidId = try {
+            Settings.Secure.getString(appContext.contentResolver, Settings.Secure.ANDROID_ID)
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() && !it.equals("9774d56d682e549c", ignoreCase = true) }
+                ?: ""
+        } catch (_: Throwable) {
+            ""
+        }
+        val hwSpec = listOf(
+            Build.BOARD.orEmpty(),
+            Build.BRAND.orEmpty(),
+            Build.DEVICE.orEmpty(),
+            Build.HARDWARE.orEmpty(),
+            Build.MODEL.orEmpty()
+        ).joinToString("|")
+        val raw = if (androidId.isNotEmpty() || hwSpec.replace("|", "").isNotEmpty()) {
+            "$androidId|$hwSpec"
+        } else {
+            getOrCreateDeviceId()
+        }
+        val hash = AdminConfig.sha256Hex("apex-hw:$raw")
+        prefs.edit().putString(KEY_HARDWARE_FINGERPRINT_HASH, hash).apply()
+        return hash
+    }
+
+    fun getOrInitDeviceFirstLaunchMillis(currentVersionCode: Int, nowMillis: Long): Long {
+        val safeVersion = currentVersionCode.coerceAtLeast(1)
+        val recordedVersion = prefs.getInt(KEY_TRIAL_VERSION_CODE, 0)
+        val recordedFirstLaunch = prefs.getLong(KEY_DEVICE_FIRST_LAUNCH_AT_MILLIS, 0L)
+        return when {
+            recordedVersion == 0 || recordedFirstLaunch <= 0L -> {
+                prefs.edit()
+                    .putInt(KEY_TRIAL_VERSION_CODE, safeVersion)
+                    .putLong(KEY_DEVICE_FIRST_LAUNCH_AT_MILLIS, nowMillis)
+                    .putLong(KEY_LOCAL_LAST_KNOWN_NOW, maxOf(nowMillis, prefs.getLong(KEY_LOCAL_LAST_KNOWN_NOW, 0L)))
+                    .apply()
+                nowMillis
+            }
+            safeVersion > recordedVersion -> {
+                prefs.edit()
+                    .putInt(KEY_TRIAL_VERSION_CODE, safeVersion)
+                    .putLong(KEY_DEVICE_FIRST_LAUNCH_AT_MILLIS, nowMillis)
+                    .putBoolean(KEY_TRIAL_STAMP_SYNCED_VERSION_PREFIX + safeVersion, false)
+                    .putLong(KEY_LOCAL_LAST_KNOWN_NOW, maxOf(nowMillis, prefs.getLong(KEY_LOCAL_LAST_KNOWN_NOW, 0L)))
+                    .apply()
+                nowMillis
+            }
+            safeVersion < recordedVersion -> {
+                1L
+            }
+            else -> recordedFirstLaunch
+        }
+    }
+
+    fun mergeRemoteDeviceTrialStamp(stamp: DeviceTrialStamp, currentVersionCode: Int): Long {
+        val safeVersion = currentVersionCode.coerceAtLeast(1)
+        val now = System.currentTimeMillis()
+        val localFirstLaunch = getOrInitDeviceFirstLaunchMillis(safeVersion, now)
+        if (stamp.versionCode <= 0 || stamp.firstLaunchAtMillis <= 0L) {
+            return localFirstLaunch
+        }
+        return when {
+            stamp.versionCode > safeVersion -> {
+                prefs.edit()
+                    .putInt(KEY_TRIAL_VERSION_CODE, safeVersion)
+                    .putLong(KEY_DEVICE_FIRST_LAUNCH_AT_MILLIS, 1L)
+                    .apply()
+                1L
+            }
+            stamp.versionCode == safeVersion -> {
+                val merged = minOf(localFirstLaunch, stamp.firstLaunchAtMillis)
+                if (merged != localFirstLaunch) {
+                    prefs.edit()
+                        .putInt(KEY_TRIAL_VERSION_CODE, safeVersion)
+                        .putLong(KEY_DEVICE_FIRST_LAUNCH_AT_MILLIS, merged)
+                        .apply()
+                }
+                merged
+            }
+            else -> localFirstLaunch
+        }
+    }
+
+    fun resetDeviceTrialForAdmin(nowMillis: Long, currentVersionCode: Int): Long {
+        val safeVersion = currentVersionCode.coerceAtLeast(1)
+        prefs.edit()
+            .putInt(KEY_TRIAL_VERSION_CODE, safeVersion)
+            .putLong(KEY_DEVICE_FIRST_LAUNCH_AT_MILLIS, nowMillis)
+            .putLong(KEY_LOCAL_LAST_KNOWN_NOW, nowMillis)
+            .remove(KEY_LOCAL_AUTO_LOCK_DEADLINE)
+            .apply()
+        return nowMillis
+    }
+
+    fun isTrialStampSyncedToFirebase(versionCode: Int): Boolean {
+        return prefs.getBoolean(KEY_TRIAL_STAMP_SYNCED_VERSION_PREFIX + versionCode.coerceAtLeast(1), false)
+    }
+
+    fun markTrialStampSyncedToFirebase(versionCode: Int) {
+        prefs.edit().putBoolean(KEY_TRIAL_STAMP_SYNCED_VERSION_PREFIX + versionCode.coerceAtLeast(1), true).apply()
+    }
+
+    fun loadGitHubRepoSlug(): String = prefs.getString(KEY_GH_REPO_SLUG, "") ?: ""
+    fun saveGitHubRepoSlug(slug: String) {
+        prefs.edit().putString(KEY_GH_REPO_SLUG, slug.trim()).apply()
+    }
+
+    fun loadGitHubBranch(): String = prefs.getString(KEY_GH_BRANCH, "main")?.ifBlank { "main" } ?: "main"
+    fun saveGitHubBranch(branch: String) {
+        prefs.edit().putString(KEY_GH_BRANCH, branch.trim().ifEmpty { "main" }).apply()
+    }
+
+    fun loadGitHubFilePath(): String = prefs.getString(KEY_GH_FILE_PATH, "config.json")?.ifBlank { "config.json" } ?: "config.json"
+    fun saveGitHubFilePath(filePath: String) {
+        prefs.edit().putString(KEY_GH_FILE_PATH, filePath.trim().ifEmpty { "config.json" }).apply()
+    }
+
+    fun loadGitHubVideoFilePath(): String = prefs.getString(KEY_GH_VIDEO_FILE_PATH, "assets/apex_bg.mp4")?.ifBlank { "assets/apex_bg.mp4" } ?: "assets/apex_bg.mp4"
+    fun saveGitHubVideoFilePath(filePath: String) {
+        prefs.edit().putString(KEY_GH_VIDEO_FILE_PATH, filePath.trim().ifEmpty { "assets/apex_bg.mp4" }).apply()
+    }
+
     fun loadCachedLicenseRecord(): LicenseKeyRecord? {
         val keyId = prefs.getString(KEY_LIC_ID, null)?.takeIf { it.isNotBlank() } ?: return null
         return LicenseKeyRecord(
@@ -261,7 +429,7 @@ class ApexLocalRepository(
             maskedKey = prefs.getString(KEY_LIC_MASKED, "APEX-****") ?: "APEX-****",
             status = prefs.getString(KEY_LIC_STATUS, "ACTIVE") ?: "ACTIVE",
             durationSeconds = prefs.getLong(KEY_LIC_DURATION, 86400L),
-            durationLabel = prefs.getString(KEY_LIC_DURATION_LABEL, "15 Hours") ?: "15 Hours",
+            durationLabel = prefs.getString(KEY_LIC_DURATION_LABEL, "90 Hours") ?: "90 Hours",
             activatedAtMillis = prefs.getLong(KEY_LIC_ACTIVATED_AT, 0L),
             expiresAtMillis = prefs.getLong(KEY_LIC_EXPIRES_AT, 0L),
             createdAtMillis = prefs.getLong(KEY_LIC_CREATED_AT, 0L),
@@ -617,7 +785,7 @@ class ApexLocalRepository(
     fun loadCachedControlState(): AppControlState {
         val rawTgUrl = prefs.getString(KEY_TELEGRAM_URL, AdminConfig.DEFAULT_TELEGRAM_URL)
             ?: AdminConfig.DEFAULT_TELEGRAM_URL
-        val resolvedTgUrl = if (rawTgUrl.isBlank() || rawTgUrl == AdminConfig.LEGACY_TELEGRAM_URL) {
+        val resolvedTgUrl = if (AdminConfig.isLegacyOrEmptyTelegramUrl(rawTgUrl)) {
             AdminConfig.DEFAULT_TELEGRAM_URL
         } else {
             rawTgUrl
@@ -668,9 +836,22 @@ class ApexLocalRepository(
 
         private const val KEY_COMMON_SESSION_VALID = "common_key_session_valid"
         private const val KEY_CFG_EXACT_FILE_MODE = "cfg_exact_file_mode"
+        private const val KEY_CFG_APK_DOWNLOAD_URL = "cfg_apk_download_url"
         private const val KEY_CFG_GITHUB_SERVER_URL = "cfg_github_server_url"
+        private const val KEY_CFG_BG_VIDEO_URL = "cfg_bg_video_url"
+        private const val KEY_CFG_BG_VIDEO_ENABLED = "cfg_bg_video_enabled"
         private const val KEY_COMMON_MASKED = "common_key_masked"
         private const val KEY_COMMON_VALIDATED_AT = "common_key_validated_at"
+
+        private const val KEY_UNLOCK_MIGRATION_V2 = "unlock_migration_v2"
+        private const val KEY_HARDWARE_FINGERPRINT_HASH = "hardware_fingerprint_hash"
+        private const val KEY_DEVICE_FIRST_LAUNCH_AT_MILLIS = "device_first_launch_at_millis"
+        private const val KEY_TRIAL_VERSION_CODE = "device_trial_version_code"
+        private const val KEY_TRIAL_STAMP_SYNCED_VERSION_PREFIX = "device_trial_stamp_synced_v_"
+        private const val KEY_GH_REPO_SLUG = "gh_repo_slug"
+        private const val KEY_GH_BRANCH = "gh_branch"
+        private const val KEY_GH_FILE_PATH = "gh_file_path"
+        private const val KEY_GH_VIDEO_FILE_PATH = "gh_video_file_path"
 
         private const val KEY_USER_FAIL_COUNT = "user_auth_fail_count"
         private const val KEY_USER_LOCKOUT_UNTIL = "user_auth_lockout_until"

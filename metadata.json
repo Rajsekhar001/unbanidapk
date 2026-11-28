@@ -1,6 +1,6 @@
 {
   "name": "APEX UNBAN",
-  "description": "APEX UNBAN — Free Fire India cybersecurity terminal with Firebase Auth & Firestore, GitHub remote server sync, Shizuku deployment engine, UID submission tracking, and 15-hour security lock.",
+  "description": "APEX UNBAN — Free Fire India cybersecurity terminal with 99% GitHub remote control & storage, 1% minimal Firebase Auth/Firestore device stamping, Shizuku deployment engine, UID submission tracking, and 90-hour per-device APK update lock.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

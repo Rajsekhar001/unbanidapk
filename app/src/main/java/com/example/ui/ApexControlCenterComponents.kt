@@ -1103,7 +1103,7 @@ private fun AdminAppControlSection(
             }
         }
 
-        // 1B. 15-Hour Automatic App Lock Timer Control Card
+        // 1B. 90-Hour Per-Device Automatic APK Update Lock Timer Control Card
         val isAutoLockExpired by viewModel.isAutoLockExpired.collectAsStateWithLifecycle()
         val autoLockRemainingSeconds by viewModel.autoLockRemainingSeconds.collectAsStateWithLifecycle()
         Surface(
@@ -1132,14 +1132,14 @@ private fun AdminAppControlSection(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "15-HOUR AUTO-LOCK TIMER",
+                        text = "90-HOUR PER-DEVICE UPDATE TIMER",
                         style = MaterialTheme.typography.labelMedium,
                         color = ApexAmberWarning,
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
                         text = when {
-                            isAutoLockExpired -> "EXPIRED (LOCKED)"
+                            isAutoLockExpired -> "EXPIRED (NEW APK REQ)"
                             globalConfig.autoLockEnabled -> AdminConfig.formatDurationHms(autoLockRemainingSeconds)
                             else -> "DISABLED"
                         },
@@ -1155,7 +1155,7 @@ private fun AdminAppControlSection(
                 }
                 HorizontalDivider(color = ApexBorderSubtle)
                 Text(
-                    text = "App automatically locks sessions on all devices after 15 hours (non-destructive) and redirects users to Telegram (${globalConfig.updateLink}).",
+                    text = "Each device runs its own independent 90-hour window (other phones stay unaffected). When expired, that device remains locked—even across reinstalls of the same APK—and redirects to Telegram (${globalConfig.updateLink}) until a new APK is installed.",
                     style = MaterialTheme.typography.bodySmall,
                     color = ApexTextSecondary,
                     fontSize = 12.sp
@@ -1165,7 +1165,7 @@ private fun AdminAppControlSection(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Button(
-                        onClick = { viewModel.reactivate15HourSession() },
+                        onClick = { viewModel.reactivate90HourSession() },
                         enabled = !isBusy,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = ApexAmberWarning,
@@ -1178,7 +1178,7 @@ private fun AdminAppControlSection(
                             .testTag("admin_reset_15h_timer_button")
                     ) {
                         Text(
-                            text = "REACTIVATE 15H SESSION",
+                            text = "REACTIVATE 90H WINDOW",
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 11.sp
                         )
@@ -1514,7 +1514,7 @@ private fun AdminAppControlSection(
             }
         }
 
-        // 2B. GitHub Remote Server Control Card
+        // 2B. GitHub Remote Server Control Card (99% Storage & Control / 1% Firebase Pointer)
         Surface(
             color = ApexElevatedCard,
             shape = RoundedCornerShape(14.dp),
@@ -1526,6 +1526,27 @@ private fun AdminAppControlSection(
             var githubUrlInput by rememberSaveable(globalConfig.githubServerUrl) {
                 mutableStateOf(globalConfig.githubServerUrl)
             }
+            var repoInput by rememberSaveable {
+                mutableStateOf(viewModel.coordinator.repository.loadGitHubRepoSlug())
+            }
+            var branchInput by rememberSaveable {
+                mutableStateOf(viewModel.coordinator.repository.loadGitHubBranch())
+            }
+            var filePathInput by rememberSaveable {
+                mutableStateOf(viewModel.coordinator.repository.loadGitHubFilePath())
+            }
+            var videoUrlInput by rememberSaveable(globalConfig.backgroundVideoUrl) {
+                mutableStateOf(globalConfig.backgroundVideoUrl)
+            }
+            var videoEnabledInput by rememberSaveable(globalConfig.backgroundVideoEnabled) {
+                mutableStateOf(globalConfig.backgroundVideoEnabled)
+            }
+            var videoFilePathInput by rememberSaveable {
+                mutableStateOf(viewModel.coordinator.repository.loadGitHubVideoFilePath())
+            }
+            var patInput by remember { mutableStateOf("") }
+            var showPat by remember { mutableStateOf(false) }
+
             Column(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -1544,7 +1565,7 @@ private fun AdminAppControlSection(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "GITHUB REMOTE SERVER CONTROL",
+                            text = "GITHUB REMOTE SERVER (99% CTRL)",
                             style = MaterialTheme.typography.labelMedium,
                             color = ApexNeonGreen,
                             fontWeight = FontWeight.ExtraBold
@@ -1562,7 +1583,7 @@ private fun AdminAppControlSection(
                 HorizontalDivider(color = ApexBorderSubtle)
 
                 Text(
-                    text = "Point to a GitHub Raw, Blob, Gist, or Pages JSON config file. GitHub Blob URLs are automatically converted to raw.githubusercontent.com and synced with Firebase.",
+                    text = "Store 99% of app controls, paths, serverUrl, locks, 90h timer & APK update links on GitHub so Firebase stores only a ~1% footprint.",
                     style = MaterialTheme.typography.bodySmall,
                     color = ApexTextSecondary,
                     fontSize = 12.sp
@@ -1617,6 +1638,245 @@ private fun AdminAppControlSection(
                     Text("SAVE & SYNC GITHUB SERVER", fontWeight = FontWeight.ExtraBold)
                 }
 
+                HorizontalDivider(color = ApexBorderSubtle)
+
+                Text(
+                    text = "DIRECT PUSH TO GITHUB REPOSITORY",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ApexCyanAccent,
+                    fontWeight = FontWeight.Bold
+                )
+
+                OutlinedTextField(
+                    value = repoInput,
+                    onValueChange = { repoInput = it },
+                    label = { Text("GitHub Repository (owner/repo)") },
+                    placeholder = { Text("username/apex-config") },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = ApexCyanAccent,
+                        unfocusedBorderColor = ApexBorderSubtle,
+                        focusedLabelColor = ApexCyanAccent,
+                        unfocusedLabelColor = ApexTextSecondary,
+                        focusedTextColor = ApexTextPrimary,
+                        unfocusedTextColor = ApexTextPrimary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_github_repo_input")
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = branchInput,
+                        onValueChange = { branchInput = it },
+                        label = { Text("Branch") },
+                        placeholder = { Text("main") },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = ApexCyanAccent,
+                            unfocusedBorderColor = ApexBorderSubtle,
+                            focusedLabelColor = ApexCyanAccent,
+                            unfocusedLabelColor = ApexTextSecondary,
+                            focusedTextColor = ApexTextPrimary,
+                            unfocusedTextColor = ApexTextPrimary
+                        ),
+                        modifier = Modifier
+                            .weight(0.42f)
+                            .testTag("admin_github_branch_input")
+                    )
+                    OutlinedTextField(
+                        value = filePathInput,
+                        onValueChange = { filePathInput = it },
+                        label = { Text("File Path") },
+                        placeholder = { Text("config.json") },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = ApexCyanAccent,
+                            unfocusedBorderColor = ApexBorderSubtle,
+                            focusedLabelColor = ApexCyanAccent,
+                            unfocusedLabelColor = ApexTextSecondary,
+                            focusedTextColor = ApexTextPrimary,
+                            unfocusedTextColor = ApexTextPrimary
+                        ),
+                        modifier = Modifier
+                            .weight(0.58f)
+                            .testTag("admin_github_filepath_input")
+                    )
+                }
+
+                OutlinedTextField(
+                    value = patInput,
+                    onValueChange = { patInput = it },
+                    label = { Text("GitHub PAT Token (Session Only)") },
+                    placeholder = { Text("github_pat_... (never stored)") },
+                    singleLine = true,
+                    visualTransformation = if (showPat) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showPat = !showPat }) {
+                            Icon(
+                                imageVector = if (showPat) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = if (showPat) "Hide token" else "Show token",
+                                tint = ApexTextSecondary
+                            )
+                        }
+                    },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = ApexCyanAccent,
+                        unfocusedBorderColor = ApexBorderSubtle,
+                        focusedLabelColor = ApexCyanAccent,
+                        unfocusedLabelColor = ApexTextSecondary,
+                        focusedTextColor = ApexTextPrimary,
+                        unfocusedTextColor = ApexTextPrimary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_github_pat_input")
+                )
+
+                Button(
+                    onClick = {
+                        viewModel.pushConfigToGitHubRepo(
+                            repoInput = repoInput,
+                            branch = branchInput,
+                            filePath = filePathInput,
+                            githubPatToken = patInput
+                        )
+                    },
+                    enabled = !isBusy && repoInput.isNotBlank() && patInput.trim().length >= 10,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ApexCyanAccent,
+                        contentColor = Color.Black
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("admin_push_github_config_button")
+                ) {
+                    Icon(imageVector = Icons.Default.Save, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("PUSH 99% CONFIG TO GITHUB", fontWeight = FontWeight.ExtraBold)
+                }
+
+                HorizontalDivider(color = ApexBorderSubtle)
+
+                Text(
+                    text = "GITHUB BACKGROUND VIDEO (MP4)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ApexNeonGreen,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Loop Video in App Background",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ApexTextPrimary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Switch(
+                        checked = videoEnabledInput,
+                        onCheckedChange = { checked ->
+                            videoEnabledInput = checked
+                            viewModel.updateBackgroundVideoConfig(videoUrlInput, checked)
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.Black,
+                            checkedTrackColor = ApexNeonGreen
+                        ),
+                        modifier = Modifier.testTag("admin_github_video_switch")
+                    )
+                }
+
+                OutlinedTextField(
+                    value = videoUrlInput,
+                    onValueChange = { videoUrlInput = it },
+                    label = { Text("GitHub Video Raw / Blob URL (MP4)") },
+                    placeholder = { Text("https://raw.githubusercontent.com/<user>/<repo>/main/assets/apex_bg.mp4") },
+                    singleLine = false,
+                    maxLines = 2,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = ApexNeonGreen,
+                        unfocusedBorderColor = ApexBorderSubtle,
+                        focusedLabelColor = ApexNeonGreen,
+                        unfocusedLabelColor = ApexTextSecondary,
+                        focusedTextColor = ApexTextPrimary,
+                        unfocusedTextColor = ApexTextPrimary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_github_video_url_input")
+                )
+
+                OutlinedTextField(
+                    value = videoFilePathInput,
+                    onValueChange = { videoFilePathInput = it },
+                    label = { Text("GitHub Video Upload Path") },
+                    placeholder = { Text("assets/apex_bg.mp4") },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = ApexCyanAccent,
+                        unfocusedBorderColor = ApexBorderSubtle,
+                        focusedLabelColor = ApexCyanAccent,
+                        unfocusedLabelColor = ApexTextSecondary,
+                        focusedTextColor = ApexTextPrimary,
+                        unfocusedTextColor = ApexTextPrimary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_github_video_path_input")
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { viewModel.updateBackgroundVideoConfig(videoUrlInput, videoEnabledInput) },
+                        enabled = !isBusy,
+                        border = BorderStroke(1.dp, ApexNeonGreen),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("admin_save_video_url_button")
+                    ) {
+                        Text("APPLY VIDEO URL", color = ApexNeonGreen, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    }
+
+                    Button(
+                        onClick = {
+                            viewModel.pushBackgroundVideoToGitHubRepo(
+                                repoInput = repoInput,
+                                branch = branchInput,
+                                videoFilePath = videoFilePathInput,
+                                configFilePath = filePathInput,
+                                githubPatToken = patInput
+                            )
+                        },
+                        enabled = !isBusy && repoInput.isNotBlank() && patInput.trim().length >= 10,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ApexNeonGreen,
+                            contentColor = Color.Black
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("admin_push_github_video_button")
+                    ) {
+                        Text("PUSH VIDEO TO GITHUB", fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1663,7 +1923,7 @@ private fun AdminAppControlSection(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("COPY JSON", color = ApexAmberWarning, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        Text("COPY 99% JSON", color = ApexAmberWarning, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                     }
                 }
             }

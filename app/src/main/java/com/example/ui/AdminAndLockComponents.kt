@@ -133,9 +133,9 @@ fun ApexLicenseActivationScreen(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        ApexMainBg,
-                        ApexSecondaryBg,
-                        Color(0xFF0A140F)
+                        ApexMainBg.copy(alpha = 0.25f),
+                        ApexSecondaryBg.copy(alpha = 0.18f),
+                        Color(0xFF0A140F).copy(alpha = 0.35f)
                     )
                 )
             )
@@ -143,7 +143,7 @@ fun ApexLicenseActivationScreen(
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = ApexCardBg.copy(alpha = 0.96f),
+            color = ApexCardBg.copy(alpha = 0.88f),
             shape = RoundedCornerShape(24.dp),
             shadowElevation = 12.dp,
             modifier = Modifier
@@ -581,14 +581,18 @@ fun AdminMasterLoginScreen(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(ApexMainBg, ApexSecondaryBg, ApexMainBg)
+                    colors = listOf(
+                        ApexMainBg.copy(alpha = 0.25f),
+                        ApexSecondaryBg.copy(alpha = 0.2f),
+                        ApexMainBg.copy(alpha = 0.35f)
+                    )
                 )
             )
             .padding(20.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = ApexCardBg,
+            color = ApexCardBg.copy(alpha = 0.90f),
             shape = RoundedCornerShape(22.dp),
             shadowElevation = 10.dp,
             modifier = Modifier
@@ -778,14 +782,18 @@ fun ApexLicenseExpiredScreen(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(Color(0xFF1F070B), ApexMainBg, ApexSecondaryBg)
+                    colors = listOf(
+                        Color(0xFF1F070B).copy(alpha = 0.40f),
+                        ApexMainBg.copy(alpha = 0.30f),
+                        ApexSecondaryBg.copy(alpha = 0.35f)
+                    )
                 )
             )
             .padding(20.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = ApexCardBg,
+            color = ApexCardBg.copy(alpha = 0.90f),
             shape = RoundedCornerShape(22.dp),
             modifier = Modifier
                 .widthIn(max = 520.dp)
@@ -1019,12 +1027,12 @@ fun DeviceRemoteLockedOrMaintenanceScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(ApexMainBg)
+            .background(ApexMainBg.copy(alpha = 0.32f))
             .padding(20.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = ApexCardBg,
+            color = ApexCardBg.copy(alpha = 0.90f),
             shape = RoundedCornerShape(22.dp),
             modifier = Modifier
                 .widthIn(max = 500.dp)
@@ -1058,9 +1066,9 @@ fun DeviceRemoteLockedOrMaintenanceScreen(
                 )
 
                 val context = LocalContext.current
-                val targetUrl = globalConfig.updateLink.trim().ifEmpty {
-                    AdminConfig.DEFAULT_TELEGRAM_URL
-                }
+                val targetUrl = globalConfig.updateLink.trim().takeIf {
+                    !AdminConfig.isLegacyOrEmptyTelegramUrl(it)
+                } ?: AdminConfig.DEFAULT_TELEGRAM_URL
 
                 Button(
                     onClick = {
@@ -1103,33 +1111,41 @@ fun DeviceRemoteLockedOrMaintenanceScreen(
 }
 
 /**
- * 15-Hour Auto-Lock / Global Admin Lock Screen with Telegram Channel Redirect.
- * Non-destructive lock — redirects users to https://t.me/+ZXNN_ChW6YxlOTc1.
+ * 90-Hour Per-Device Update Lock / Global Admin Lock Screen with Telegram Channel Redirect.
+ * Locks only the expired device (persisting across same-APK reinstalls) and directs users to
+ * https://t.me/+bmeECrH6ozc2YTA1 to download the new APK update.
  */
 @Composable
 fun WipedTelegramLockScreen(
     controlState: AppControlState,
     wipedFilesCount: Int = 0,
+    apkDownloadUrl: String = "",
+    installedVersionLabel: String = "",
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val resolvedTelegramUrl = controlState.telegramUrl.trim().ifBlank {
-        AdminConfig.DEFAULT_TELEGRAM_URL
-    }
+    val resolvedTelegramUrl = controlState.telegramUrl.trim().takeIf {
+        !AdminConfig.isLegacyOrEmptyTelegramUrl(it)
+    } ?: AdminConfig.DEFAULT_TELEGRAM_URL
+    val cleanApkUrl = apkDownloadUrl.trim()
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(Color(0xFF1F060A), ApexMainBg, ApexSecondaryBg)
+                    colors = listOf(
+                        Color(0xFF1F060A).copy(alpha = 0.42f),
+                        ApexMainBg.copy(alpha = 0.30f),
+                        ApexSecondaryBg.copy(alpha = 0.38f)
+                    )
                 )
             )
             .padding(20.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = ApexCardBg,
+            color = ApexCardBg.copy(alpha = 0.90f),
             shape = RoundedCornerShape(22.dp),
             modifier = Modifier
                 .widthIn(max = 520.dp)
@@ -1175,6 +1191,16 @@ fun WipedTelegramLockScreen(
                     textAlign = TextAlign.Center
                 )
 
+                if (installedVersionLabel.isNotBlank()) {
+                    Text(
+                        text = "Installed APK: $installedVersionLabel — Download & install the new APK to unlock this device.",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontFamily = FontFamily.Monospace,
+                        color = ApexChampagneGold,
+                        textAlign = TextAlign.Center
+                    )
+                }
+
                 Surface(
                     color = ApexMainBg,
                     shape = RoundedCornerShape(12.dp),
@@ -1200,10 +1226,11 @@ fun WipedTelegramLockScreen(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = "OFFICIAL TELEGRAM REDIRECT",
+                            text = "OFFICIAL TELEGRAM REDIRECT (NEW APK UPDATES)",
                             style = MaterialTheme.typography.labelSmall,
                             color = ApexChampagneGold,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
                         )
                         Text(
                             text = resolvedTelegramUrl,
@@ -1212,6 +1239,44 @@ fun WipedTelegramLockScreen(
                             color = ApexPrimaryEmerald,
                             fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center
+                        )
+                    }
+                }
+
+                if (cleanApkUrl.startsWith("https://", ignoreCase = true) ||
+                    cleanApkUrl.startsWith("http://", ignoreCase = true)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            try {
+                                val intent = Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse(cleanApkUrl)
+                                ).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                context.startActivity(intent)
+                            } catch (_: Throwable) {
+                            }
+                        },
+                        border = BorderStroke(1.dp, ApexChampagneGold),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .testTag("download_new_apk_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = null,
+                            tint = ApexChampagneGold
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "DOWNLOAD NEW APK UPDATE",
+                            color = ApexChampagneGold,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.ExtraBold
                         )
                     }
                 }

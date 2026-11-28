@@ -2080,7 +2080,7 @@ fun ApexFullScreenTerminalConsole(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(ApexMainBg)
+            .background(Color.Transparent)
             .padding(horizontal = 12.dp, vertical = 10.dp)
             .testTag("full_screen_terminal_console"),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -2153,7 +2153,7 @@ fun ApexFullScreenTerminalConsole(
                                     text = if (isAutoLockWarning) {
                                         "⚠ SECURITY LOCK IN: ${AdminConfig.formatDurationHms(autoLockRemainingSeconds)}"
                                     } else {
-                                        "15H SESSION TIMER: ${AdminConfig.formatDurationHms(autoLockRemainingSeconds)}"
+                                        "90H DEVICE TIMER: ${AdminConfig.formatDurationHms(autoLockRemainingSeconds)}"
                                     },
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold,

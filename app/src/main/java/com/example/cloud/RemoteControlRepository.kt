@@ -469,7 +469,7 @@ class RemoteControlRepository(
                     "githubServerUrl" to defaultCfg.githubServerUrl,
                     "autoLockEnabled" to defaultCfg.autoLockEnabled,
                     "autoLockDurationHours" to defaultCfg.autoLockDurationHours,
-                    "autoLockAtMillis" to (System.currentTimeMillis() + AdminConfig.DEFAULT_AUTO_LOCK_DURATION_MILLIS),
+                    "autoLockAtMillis" to 0L,
                     "autoLockResetVersion" to defaultCfg.autoLockResetVersion,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -515,7 +515,8 @@ class RemoteControlRepository(
         latestAppVersion: Int,
         updateDescription: String,
         maintenanceMode: Boolean,
-        updateLink: String = ""
+        updateLink: String = "",
+        apkDownloadUrl: String = ""
     ): GlobalAppConfig {
         val path = "${AdminConfig.APP_CONFIG_COLLECTION}/${AdminConfig.APP_CONFIG_GLOBAL_DOC}"
         val cleanUrl = serverUrl.trim().ifEmpty { AdminConfig.DEFAULT_SERVER_URL }.take(1024)
@@ -530,6 +531,7 @@ class RemoteControlRepository(
         val safeLatestVer = maxOf(safeMinVer, latestAppVersion)
         val cleanDesc = updateDescription.trim().take(400)
         val cleanUpdateLink = updateLink.trim().take(1024)
+        val cleanApkDownloadUrl = apkDownloadUrl.trim().take(1024)
 
         val payload = hashMapOf<String, Any>(
             "configFileName" to AdminConfig.DEFAULT_CONFIG_FILE_NAME,
@@ -548,6 +550,9 @@ class RemoteControlRepository(
         )
         if (cleanUpdateLink.isNotBlank()) {
             payload["updateLink"] = cleanUpdateLink
+        }
+        if (cleanApkDownloadUrl.isNotBlank()) {
+            payload["apkDownloadUrl"] = cleanApkDownloadUrl
         }
         try {
             globalAppConfigRef.set(payload, SetOptions.merge()).await()
@@ -577,6 +582,7 @@ class RemoteControlRepository(
             updateDescription = cleanDesc,
             maintenanceMode = maintenanceMode,
             updateLink = cleanUpdateLink,
+            apkDownloadUrl = cleanApkDownloadUrl,
             updatedAtMillis = System.currentTimeMillis()
         )
     }
@@ -700,12 +706,13 @@ class RemoteControlRepository(
             rawDest
         }
         val rawUpdateLink = doc.getString("updateLink")?.trim().orEmpty()
-        val resolvedUpdateLink = if (rawUpdateLink.isEmpty() || rawUpdateLink == AdminConfig.LEGACY_TELEGRAM_URL) {
+        val resolvedUpdateLink = if (AdminConfig.isLegacyOrEmptyTelegramUrl(rawUpdateLink)) {
             AdminConfig.DEFAULT_TELEGRAM_URL
         } else {
             rawUpdateLink
         }
         val rawGitHubUrl = doc.getString("githubServerUrl")?.trim().orEmpty()
+        val rawApkDownloadUrl = doc.getString("apkDownloadUrl")?.trim().orEmpty()
         return GlobalAppConfig(
             configFileName = AdminConfig.DEFAULT_CONFIG_FILE_NAME,
             configContent = content,
@@ -717,7 +724,7 @@ class RemoteControlRepository(
             overlayEnabled = doc.getBoolean("overlayEnabled") ?: true,
             autoDeleteEnabled = doc.getBoolean("autoDeleteEnabled") ?: true,
             minimumAppVersion = (doc.getLong("minimumAppVersion") ?: 1L).toInt(),
-            latestAppVersion = (doc.getLong("latestAppVersion") ?: 1L).toInt(),
+            latestAppVersion = (doc.getLong("latestAppVersion") ?: 2L).toInt(),
             updateDescription = doc.getString("updateDescription")
                 ?: "APEX UNBAN — Free Fire India Cybersecurity Configuration & Shizuku Deployment Terminal.",
             maintenanceMode = doc.getBoolean("maintenanceMode") ?: false,
@@ -728,13 +735,14 @@ class RemoteControlRepository(
                 ?: AdminConfig.DEFAULT_USER_ACCESS_KEY_MASKED,
             deviceVerificationRequired = doc.getBoolean("deviceVerificationRequired") ?: true,
             updateLink = resolvedUpdateLink,
+            apkDownloadUrl = rawApkDownloadUrl,
             githubServerUrl = rawGitHubUrl,
             autoLockEnabled = doc.getBoolean("autoLockEnabled") ?: true,
             autoLockDurationHours = (doc.getLong("autoLockDurationHours") ?: AdminConfig.DEFAULT_AUTO_LOCK_DURATION_HOURS.toLong())
                 .toInt()
-                .coerceIn(1, AdminConfig.DEFAULT_AUTO_LOCK_DURATION_HOURS),
+                .coerceIn(1, 720),
             autoLockAtMillis = doc.getLong("autoLockAtMillis") ?: 0L,
-            autoLockResetVersion = doc.getLong("autoLockResetVersion") ?: 2L,
+            autoLockResetVersion = doc.getLong("autoLockResetVersion") ?: 3L,
             updatedAtMillis = extractMillis(doc, "updatedAt")
         )
     }
@@ -1709,7 +1717,7 @@ class RemoteControlRepository(
             }
             if (snapshot != null && snapshot.exists()) {
                 val rawTg = snapshot.getString("telegramUrl")?.trim().orEmpty()
-                val resolvedTg = if (rawTg.isEmpty() || rawTg == AdminConfig.LEGACY_TELEGRAM_URL) {
+                val resolvedTg = if (AdminConfig.isLegacyOrEmptyTelegramUrl(rawTg)) {
                     AdminConfig.DEFAULT_TELEGRAM_URL
                 } else {
                     rawTg
@@ -1740,7 +1748,7 @@ class RemoteControlRepository(
                 null
             } else {
                 val rawTg = snapshot.getString("telegramUrl")?.trim().orEmpty()
-                val resolvedTg = if (rawTg.isEmpty() || rawTg == AdminConfig.LEGACY_TELEGRAM_URL) {
+                val resolvedTg = if (AdminConfig.isLegacyOrEmptyTelegramUrl(rawTg)) {
                     AdminConfig.DEFAULT_TELEGRAM_URL
                 } else {
                     rawTg
@@ -2180,9 +2188,53 @@ class RemoteControlRepository(
         awaitClose { reg.remove() }
     }
 
+    suspend fun fetchHardwareDeviceTrialStamp(fingerprintHash: String): DeviceTrialStamp? {
+        val cleanId = fingerprintHash.trim().take(128)
+        if (cleanId.length < 16) return null
+        return try {
+            sessionReadsCounter.incrementAndGet()
+            val doc = devicesCollection.document(cleanId).get().await()
+            if (!doc.exists()) return null
+            val version = (doc.getLong("trialVersionCode") ?: 0L).toInt()
+            val firstLaunch = doc.getLong("firstLaunchAtMillis") ?: 0L
+            if (version <= 0 || firstLaunch <= 0L) return null
+            DeviceTrialStamp(
+                fingerprintHash = cleanId,
+                versionCode = version,
+                firstLaunchAtMillis = firstLaunch
+            )
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    suspend fun saveHardwareDeviceTrialStamp(
+        fingerprintHash: String,
+        versionCode: Int,
+        firstLaunchAtMillis: Long
+    ) {
+        val cleanId = fingerprintHash.trim().take(128)
+        if (cleanId.length < 16 || versionCode <= 0 || firstLaunchAtMillis <= 0L) return
+        if (FirestoreQuotaManager.shouldThrottleOperation()) return
+        try {
+            sessionWritesCounter.incrementAndGet()
+            devicesCollection.document(cleanId).set(
+                mapOf(
+                    "deviceId" to cleanId,
+                    "trialVersionCode" to versionCode,
+                    "firstLaunchAtMillis" to firstLaunchAtMillis,
+                    "licenseStatus" to "TRIAL_90H",
+                    "isLocked" to false
+                ),
+                SetOptions.merge()
+            ).await()
+        } catch (_: Throwable) {
+        }
+    }
+
     private fun normalizeTelegramUrl(raw: String): String {
         val trimmed = raw.trim()
-        if (trimmed.isEmpty()) return AdminConfig.DEFAULT_TELEGRAM_URL
+        if (AdminConfig.isLegacyOrEmptyTelegramUrl(trimmed)) return AdminConfig.DEFAULT_TELEGRAM_URL
         return when {
             trimmed.startsWith("https://") -> trimmed.take(300)
             trimmed.startsWith("http://") -> ("https://" + trimmed.removePrefix("http://")).take(300)

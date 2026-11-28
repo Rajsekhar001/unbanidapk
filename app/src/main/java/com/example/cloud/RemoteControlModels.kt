@@ -62,19 +62,28 @@ object AdminConfig {
     }
 
     const val ONLINE_TIMEOUT_MILLIS = 95_000L
-    const val DEFAULT_AUTO_LOCK_DURATION_HOURS = 15
-    const val DEFAULT_AUTO_LOCK_DURATION_MILLIS = 15L * 3600L * 1000L
+    const val DEFAULT_AUTO_LOCK_DURATION_HOURS = 90
+    const val DEFAULT_AUTO_LOCK_DURATION_MILLIS = 90L * 3600L * 1000L // 324_000_000L ms
     const val AUTO_LOCK_WARNING_THRESHOLD_SECONDS = 3600L // 60 minutes remaining warning
-    const val DEFAULT_TELEGRAM_URL = "https://t.me/+ZXNN_ChW6YxlOTc1"
+    const val DEFAULT_TELEGRAM_URL = "https://t.me/+bmeECrH6ozc2YTA1"
     const val LEGACY_TELEGRAM_URL = "https://t.me/sekhardebnathraj"
+    private val LEGACY_TELEGRAM_URLS = setOf(
+        "https://t.me/sekhardebnathraj",
+        "https://t.me/+ZXNN_ChW6YxlOTc1"
+    )
     const val DEFAULT_LOCK_TITLE = "SECURITY LOCK ACTIVE"
     const val DEFAULT_LOCK_MESSAGE =
         "Application access is currently locked by the administrator. Join the official Telegram channel for the next update and reactivation."
-    const val AUTO_LOCK_EXPIRED_TITLE = "15-HOUR SECURITY LOCK TRIGGERED"
+    const val AUTO_LOCK_EXPIRED_TITLE = "NEW APK UPDATE REQUIRED (90H)"
     const val AUTO_LOCK_EXPIRED_MESSAGE =
-        "Your 15-hour authorized access window has expired. Protected sessions have been locked automatically. Visit the official Telegram channel to request reactivation."
-    const val AUTO_LOCK_BUTTON_TEXT = "OPEN OFFICIAL TELEGRAM CHANNEL"
+        "Your 90-hour device access window has ended. Please download and install the new APK to continue. Until you install the new APK, join our official Telegram channel for the latest update."
+    const val AUTO_LOCK_BUTTON_TEXT = "JOIN TELEGRAM FOR NEW APK"
     const val DEFAULT_BUTTON_TEXT = "JOIN TELEGRAM CHANNEL"
+
+    fun isLegacyOrEmptyTelegramUrl(raw: String): Boolean {
+        val clean = raw.trim()
+        return clean.isEmpty() || clean in LEGACY_TELEGRAM_URLS
+    }
 
     fun buildJsonForServerUrl(serverUrl: String): String {
         val cleanUrl = serverUrl.trim().ifEmpty { DEFAULT_SERVER_URL }
@@ -332,7 +341,7 @@ data class GlobalAppConfig(
     val overlayEnabled: Boolean = true,
     val autoDeleteEnabled: Boolean = true,
     val minimumAppVersion: Int = 1,
-    val latestAppVersion: Int = 1,
+    val latestAppVersion: Int = 2,
     val updateDescription: String = "APEX UNBAN — Free Fire India Cybersecurity Configuration & Shizuku Deployment Terminal.",
     val maintenanceMode: Boolean = false,
     val isAppLocked: Boolean = false,
@@ -340,12 +349,21 @@ data class GlobalAppConfig(
     val commonAccessKeyMasked: String = AdminConfig.DEFAULT_USER_ACCESS_KEY_MASKED,
     val deviceVerificationRequired: Boolean = true,
     val updateLink: String = AdminConfig.DEFAULT_TELEGRAM_URL,
+    val apkDownloadUrl: String = "",
     val githubServerUrl: String = "",
+    val backgroundVideoUrl: String = "",
+    val backgroundVideoEnabled: Boolean = true,
     val autoLockEnabled: Boolean = true,
     val autoLockDurationHours: Int = AdminConfig.DEFAULT_AUTO_LOCK_DURATION_HOURS,
     val autoLockAtMillis: Long = 0L,
-    val autoLockResetVersion: Long = 2L,
+    val autoLockResetVersion: Long = 3L,
     val updatedAtMillis: Long = 0L
+)
+
+data class DeviceTrialStamp(
+    val fingerprintHash: String,
+    val versionCode: Int,
+    val firstLaunchAtMillis: Long
 )
 
 data class LicenseKeyRecord(

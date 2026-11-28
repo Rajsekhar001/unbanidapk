@@ -1,14 +1,21 @@
 package com.example
 
+import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
 import com.example.cloud.AdminConfig
 import com.example.cloud.AppControlState
+import com.example.cloud.DeviceTrialStamp
+import com.example.cloud.GitHubServerClient
+import com.example.cloud.GlobalAppConfig
 import com.example.cloud.UidRequestRecord
 import com.example.cloud.UidRequestStatus
+import com.example.data.ApexDatabase
+import com.example.data.ApexLocalRepository
 import com.example.ui.AdminMasterLoginScreen
 import com.example.ui.ApexLicenseActivationScreen
 import com.example.ui.WipedTelegramLockScreen
@@ -77,7 +84,134 @@ class ApexVipVerificationTest {
         assertEquals(UidRequestStatus.COMPLETED, completed.statusEnum)
         assertFalse(completed.isActiveQueueItem)
         assertEquals(3600L, AdminConfig.AUTO_LOCK_WARNING_THRESHOLD_SECONDS)
-        assertEquals(15, AdminConfig.DEFAULT_AUTO_LOCK_DURATION_HOURS)
+        assertEquals(90, AdminConfig.DEFAULT_AUTO_LOCK_DURATION_HOURS)
+    }
+
+    @Test
+    fun gitHubServerClient_parses99PercentRemoteConfigAndMigratesLegacyTelegram() {
+        val rawJson = """
+            {
+              "serverUrl": "https://dx-boss-2.vercel.app/id?unben=test",
+              "destinationPath": "/storage/emulated/0/Android/data/com.garena.game.ffi/files/localConfig.json",
+              "exactFilePathMode": false,
+              "deploymentEnabled": true,
+              "overlayEnabled": true,
+              "autoDeleteEnabled": true,
+              "isAppLocked": false,
+              "maintenanceMode": false,
+              "autoLockEnabled": true,
+              "autoLockDurationHours": 90,
+              "minimumAppVersion": 2,
+              "latestAppVersion": 3,
+              "apkDownloadUrl": "https://t.me/+bmeECrH6ozc2YTA1",
+              "backgroundVideoUrl": "https://github.com/owner/repo/blob/main/assets/apex_bg.mp4",
+              "backgroundVideoEnabled": true,
+              "updateLink": "https://t.me/+ZXNN_ChW6YxlOTc1",
+              "lockTitle": "NEW APK UPDATE REQUIRED (90H)",
+              "lockMessage": "Install v3 APK",
+              "telegramButtonText": "JOIN TELEGRAM FOR NEW APK"
+            }
+        """.trimIndent()
+
+        val payload = GitHubServerClient.parsePayloadJson(
+            "https://raw.githubusercontent.com/owner/repo/main/config.json",
+            rawJson
+        )
+        assertEquals("https://dx-boss-2.vercel.app/id?unben=test", payload.serverUrl)
+        assertEquals(90, payload.autoLockDurationHours)
+        assertEquals(2, payload.minimumAppVersion)
+        assertEquals(3, payload.latestAppVersion)
+        assertEquals(
+            "https://raw.githubusercontent.com/owner/repo/main/assets/apex_bg.mp4",
+            payload.backgroundVideoUrl
+        )
+        assertEquals(true, payload.backgroundVideoEnabled)
+        assertEquals(AdminConfig.DEFAULT_TELEGRAM_URL, payload.updateLink)
+        assertEquals(false, payload.isAppLocked)
+
+        val serialized = GitHubServerClient.buildGitHubTemplateJson(
+            GlobalAppConfig(
+                serverUrl = "https://dx-boss-2.vercel.app/id?unben=test",
+                updateLink = "https://t.me/+ZXNN_ChW6YxlOTc1",
+                backgroundVideoUrl = "https://raw.githubusercontent.com/owner/repo/main/assets/apex_bg.mp4",
+                backgroundVideoEnabled = true,
+                autoLockDurationHours = 90,
+                latestAppVersion = 3
+            ),
+            AppControlState(isWipedAndLocked = false)
+        )
+        val reparsed = GitHubServerClient.parsePayloadJson("https://example.com/config.json", serialized)
+        assertEquals(AdminConfig.DEFAULT_TELEGRAM_URL, reparsed.updateLink)
+        assertEquals(
+            "https://raw.githubusercontent.com/owner/repo/main/assets/apex_bg.mp4",
+            reparsed.backgroundVideoUrl
+        )
+        assertEquals(true, reparsed.backgroundVideoEnabled)
+        assertEquals(90, reparsed.autoLockDurationHours)
+        assertEquals(3, reparsed.latestAppVersion)
+    }
+
+    @Test
+    fun apexLocalRepository_unlocksStaleV1LocksAndTracksPerDevice90hTrialAcrossSameApkReinstall() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("apex_manager_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+
+        // Seed stale v1 lock flags & old Telegram URL before v2 repository initialization
+        prefs.edit()
+            .putBoolean("cfg_app_locked", true)
+            .putBoolean("locked_by_admin", true)
+            .putBoolean("cfg_maintenance", true)
+            .putLong("local_auto_lock_deadline_millis", 12345L)
+            .putLong("cfg_auto_lock_at_millis", 12345L)
+            .putString("cfg_update_link", "https://t.me/+ZXNN_ChW6YxlOTc1")
+            .putString("telegram_url", "https://t.me/+ZXNN_ChW6YxlOTc1")
+            .putInt("cfg_auto_lock_hours", 15)
+            .commit()
+
+        val dao = ApexDatabase.getInstance(context).operationHistoryDao()
+        val repo = ApexLocalRepository(dao, context)
+        val migratedConfig = repo.loadCachedGlobalAppConfig()
+        val migratedControl = repo.loadCachedControlState()
+
+        // Existing v1 locks are opened and Telegram link + 90H window are migrated
+        assertFalse(migratedControl.isWipedAndLocked)
+        assertEquals(AdminConfig.DEFAULT_TELEGRAM_URL, migratedControl.telegramUrl)
+        assertFalse(migratedConfig.isAppLocked)
+        assertFalse(migratedConfig.maintenanceMode)
+        assertEquals(90, migratedConfig.autoLockDurationHours)
+        assertEquals(AdminConfig.DEFAULT_TELEGRAM_URL, migratedConfig.updateLink)
+
+        // Hardware device fingerprint is deterministic on the same device
+        val fp1 = repo.getHardwareDeviceFingerprintHash()
+        val fp2 = repo.getHardwareDeviceFingerprintHash()
+        assertTrue(AdminConfig.isSha256Hex(fp1))
+        assertEquals(fp1, fp2)
+
+        // Independent per-device 90H timer for APK version 2
+        val freshLaunch = 1_700_000_000_000L
+        val startedAt = repo.getOrInitDeviceFirstLaunchMillis(currentVersionCode = 2, nowMillis = freshLaunch)
+        assertEquals(freshLaunch, startedAt)
+
+        // Simulating data wipe / reinstall of the SAME APK (version 2) where Firestore restores earlier start time
+        val expiredStartFromFirebase = freshLaunch - AdminConfig.DEFAULT_AUTO_LOCK_DURATION_MILLIS - 60_000L
+        val mergedAfterSameApkReinstall = repo.mergeRemoteDeviceTrialStamp(
+            stamp = DeviceTrialStamp(
+                fingerprintHash = fp1,
+                versionCode = 2,
+                firstLaunchAtMillis = expiredStartFromFirebase
+            ),
+            currentVersionCode = 2
+        )
+        assertEquals(expiredStartFromFirebase, mergedAfterSameApkReinstall)
+
+        // Installing a NEW APK (version 3 > recorded version 2) grants a fresh 90H window on this device
+        val newApkInstallTime = freshLaunch + 400_000_000L
+        val unlockedStartForNewApk = repo.getOrInitDeviceFirstLaunchMillis(
+            currentVersionCode = 3,
+            nowMillis = newApkInstallTime
+        )
+        assertEquals(newApkInstallTime, unlockedStartForNewApk)
     }
 
     @Test
@@ -96,6 +230,7 @@ class ApexVipVerificationTest {
                 )
             }
         }
+        composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("license_activation_screen").assertIsDisplayed()
         composeRule.onNodeWithText("APEX UNBAN").assertIsDisplayed()
@@ -121,6 +256,7 @@ class ApexVipVerificationTest {
                 )
             }
         }
+        composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("admin_master_login_screen").assertIsDisplayed()
         composeRule.onNodeWithText("APEX CONTROL CENTER").assertIsDisplayed()
@@ -140,14 +276,18 @@ class ApexVipVerificationTest {
                         lockMessage = AdminConfig.AUTO_LOCK_EXPIRED_MESSAGE,
                         telegramUrl = AdminConfig.DEFAULT_TELEGRAM_URL,
                         telegramButtonText = AdminConfig.AUTO_LOCK_BUTTON_TEXT
-                    )
+                    ),
+                    apkDownloadUrl = "https://example.com/apex-v3.apk",
+                    installedVersionLabel = "2.0 (2)"
                 )
             }
         }
+        composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("wiped_telegram_lock_screen").assertIsDisplayed()
         composeRule.onNodeWithText(AdminConfig.DEFAULT_TELEGRAM_URL).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("join_telegram_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("download_new_apk_button").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("unlock_admin_console_from_lockscreen_button").assertDoesNotExist()
     }
 }

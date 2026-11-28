@@ -112,12 +112,31 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
     val shizukuController = ShizukuController(appContext)
     val keystoreVault = ApexKeystoreVault(appContext)
 
+    private val minimalFirebaseStorageMode = true
+
     val localDeviceId: String = repository.getOrCreateDeviceId()
+    val hardwareDeviceFingerprint: String = repository.getHardwareDeviceFingerprintHash()
     val localDeviceName: String = buildLocalDeviceName()
     val localDeviceModel: String = (Build.MODEL ?: "Android").trim().ifEmpty { "Android" }.take(120)
     val localAndroidVersion: String = "Android ${Build.VERSION.RELEASE ?: Build.VERSION.SDK_INT}"
     val installedAppVersionCode: Int = BuildConfig.VERSION_CODE
     val installedAppVersionName: String = BuildConfig.VERSION_NAME
+    private val appLastUpdateMillis: Long = resolveAppLastUpdateTimeMillis()
+
+    private fun resolveAppLastUpdateTimeMillis(): Long {
+        return try {
+            val pm = appContext.packageManager
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(appContext.packageName, PackageManager.PackageInfoFlags.of(0L))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(appContext.packageName, 0)
+            }
+            info.lastUpdateTime
+        } catch (_: Throwable) {
+            0L
+        }
+    }
 
     private var serverClockOffsetMillis: Long = 0L
     private var anchorServerTimeMillis: Long = 0L
@@ -375,13 +394,37 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                 config = _globalAppConfig.value,
                 recordLog = false
             )
+            syncPerDevice90HourTrialStamp()
         }
         startRealtimeCloudListener()
         startLicenseCountdownTicker()
-        runFirebaseDiagnostics()
         if (_globalAppConfig.value.githubServerUrl.isNotBlank()) {
             scope.launch { syncFromGitHubServer() }
         }
+    }
+
+    private suspend fun syncPerDevice90HourTrialStamp() {
+        val repo = remoteControlRepository ?: return
+        val versionCode = installedAppVersionCode
+        val now = trustedNowMillis()
+        val localFirstLaunch = repository.getOrInitDeviceFirstLaunchMillis(versionCode, now)
+        val remoteStamp = repo.fetchHardwareDeviceTrialStamp(hardwareDeviceFingerprint)
+        val effectiveFirstLaunch = if (remoteStamp != null) {
+            repository.mergeRemoteDeviceTrialStamp(remoteStamp, versionCode)
+        } else {
+            localFirstLaunch
+        }
+        val shouldWriteOnce = !repository.isTrialStampSyncedToFirebase(versionCode) &&
+            (remoteStamp == null || versionCode > remoteStamp.versionCode)
+        if (shouldWriteOnce) {
+            repo.saveHardwareDeviceTrialStamp(
+                fingerprintHash = hardwareDeviceFingerprint,
+                versionCode = versionCode,
+                firstLaunchAtMillis = effectiveFirstLaunch
+            )
+            repository.markTrialStampSyncedToFirebase(versionCode)
+        }
+        evaluateAutoLockState()
     }
 
     fun runFirebaseDiagnostics() {
@@ -617,15 +660,17 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                     sha256Checksum = sha256,
                     details = "Encrypted with Android Keystore AES-256-GCM & integrity verified."
                 )
-                remoteControlRepository?.appendCloudDeploymentLog(
-                    deviceId = localDeviceId,
-                    licenseId = _activeLicenseRecord.value?.maskedKey ?: "UNACTIVATED",
-                    operation = "CONFIG_ENCRYPTED",
-                    destinationPath = "Private Internal Storage",
-                    fileName = "Encrypted Vault",
-                    checksum = sha256,
-                    status = "SUCCESS"
-                )
+                if (!minimalFirebaseStorageMode) {
+                    remoteControlRepository?.appendCloudDeploymentLog(
+                        deviceId = localDeviceId,
+                        licenseId = _activeLicenseRecord.value?.maskedKey ?: "UNACTIVATED",
+                        operation = "CONFIG_ENCRYPTED",
+                        destinationPath = "Private Internal Storage",
+                        fileName = "Encrypted Vault",
+                        checksum = sha256,
+                        status = "SUCCESS"
+                    )
+                }
             }
             Result.success(sourceModel)
         } catch (t: Throwable) {
@@ -647,16 +692,8 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
         val savedResetVersion = repository.loadLocalAutoLockResetVersion()
 
         if (cfg.autoLockResetVersion > savedResetVersion) {
-            val nextDeadline = if (cfg.autoLockEnabled) {
-                if (cfg.autoLockAtMillis > 0L) {
-                    cfg.autoLockAtMillis
-                } else {
-                    now + (cfg.autoLockDurationHours.coerceAtLeast(1).toLong() * 3600L * 1000L)
-                }
-            } else {
-                0L
-            }
-            repository.resetLocalAutoLockDeadline(nextDeadline, cfg.autoLockResetVersion)
+            repository.resetDeviceTrialForAdmin(now, installedAppVersionCode)
+            repository.resetLocalAutoLockDeadline(0L, cfg.autoLockResetVersion)
             autoLockHandledForVersion = -1L
         }
 
@@ -667,14 +704,13 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
             return
         }
 
-        val localDeadline = repository.ensureAndLoadLocalAutoLockDeadlineMillis(
-            nowMillis = now,
-            durationHours = cfg.autoLockDurationHours
-        )
-        val effectiveDeadline = when {
-            cfg.autoLockAtMillis > 0L && localDeadline > 0L -> minOf(cfg.autoLockAtMillis, localDeadline)
-            cfg.autoLockAtMillis > 0L -> cfg.autoLockAtMillis
-            else -> localDeadline
+        // Per-device hardware-isolated 90-hour window bound to this device + APK versionCode
+        val firstLaunchMillis = repository.getOrInitDeviceFirstLaunchMillis(installedAppVersionCode, now)
+        val durationHours = cfg.autoLockDurationHours.coerceIn(1, 720)
+        val effectiveDeadline = if (firstLaunchMillis <= 1L) {
+            1L
+        } else {
+            firstLaunchMillis + (durationHours.toLong() * 3600L * 1000L)
         }
 
         val remMillis = effectiveDeadline - now
@@ -691,7 +727,7 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                 _isOverlayServiceRunning.value = false
                 _isOverlaySwitchOn.value = false
 
-                // Clear active user session & cached tokens on 15h security lock expiration
+                // Clear active user session & cached tokens on 90h device window expiration
                 activeLicenseListenerJob?.cancel()
                 _activeLicenseRecord.value = null
                 _remainingLicenseSeconds.value = 0L
@@ -699,7 +735,7 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                 repository.saveCommonKeySession(false)
 
                 appendTerminalLog(
-                    "[SECURITY LOCK] 15-hour access window expired. Protected functions & session revoked.",
+                    "[SECURITY LOCK] 90-hour device access window expired. New APK update required via Telegram.",
                     TerminalLineType.ERROR
                 )
                 _statusBanner.value = StatusBannerMessage(
@@ -709,18 +745,20 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                 )
                 scope.launch {
                     repository.recordOperation(
-                        operationType = "SECURITY_LOCK_15H_EXPIRED",
+                        operationType = "SECURITY_LOCK_90H_EXPIRED",
                         status = "LOCKED",
-                        sourceFileName = "System Timer",
-                        destinationPath = "All Protected Sessions",
-                        details = "15-hour security lock triggered. Session revoked until admin reactivation."
+                        sourceFileName = "Device Timer",
+                        destinationPath = "This Device Only",
+                        details = "90-hour per-device window ended for build v$installedAppVersionCode. Join Telegram for new APK."
                     )
-                    remoteControlRepository?.appendSecurityLog(
-                        eventType = "SECURITY_LOCK_15H_EXPIRED",
-                        severity = "CRITICAL",
-                        deviceId = localDeviceId,
-                        summary = "Automatic 15-hour security lock engaged and active user session cleared."
-                    )
+                    if (!minimalFirebaseStorageMode) {
+                        remoteControlRepository?.appendSecurityLog(
+                            eventType = "SECURITY_LOCK_90H_EXPIRED",
+                            severity = "CRITICAL",
+                            deviceId = localDeviceId,
+                            summary = "Per-device 90-hour timer expired; APK update required."
+                        )
+                    }
                 }
                 if (_managedDeployment.value != null && cfg.autoDeleteEnabled && shizukuState.value.isAuthorized) {
                     scope.launch {
@@ -802,15 +840,17 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
             destinationPath = _destinationPath.value,
             details = "License ${record.maskedKey} is now $nextStatus. Protected features locked."
         )
-        remoteControlRepository?.appendCloudDeploymentLog(
-            deviceId = localDeviceId,
-            licenseId = record.maskedKey,
-            operation = if (nextStatus == "REVOKED") "LICENSE_REVOKED" else "LICENSE_EXPIRED",
-            destinationPath = _destinationPath.value,
-            fileName = AdminConfig.DEFAULT_CONFIG_FILE_NAME,
-            checksum = _managedDeployment.value?.sha256Checksum ?: "",
-            status = "SUCCESS"
-        )
+        if (!minimalFirebaseStorageMode) {
+            remoteControlRepository?.appendCloudDeploymentLog(
+                deviceId = localDeviceId,
+                licenseId = record.maskedKey,
+                operation = if (nextStatus == "REVOKED") "LICENSE_REVOKED" else "LICENSE_EXPIRED",
+                destinationPath = _destinationPath.value,
+                fileName = AdminConfig.DEFAULT_CONFIG_FILE_NAME,
+                checksum = _managedDeployment.value?.sha256Checksum ?: "",
+                status = "SUCCESS"
+            )
+        }
 
         val shouldAutoDelete = record.autoDeleteEnabled || _globalAppConfig.value.autoDeleteEnabled
         if (shouldAutoDelete) {
@@ -874,15 +914,17 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                         sha256Checksum = managed.sha256Checksum,
                         details = outcome.message
                     )
-                    remoteControlRepository?.appendCloudDeploymentLog(
-                        deviceId = localDeviceId,
-                        licenseId = _activeLicenseRecord.value?.maskedKey ?: "",
-                        operation = "FILE_DELETED",
-                        destinationPath = managed.destinationFilePath,
-                        fileName = managed.sourceFileName,
-                        checksum = managed.sha256Checksum,
-                        status = "SUCCESS"
-                    )
+                    if (!minimalFirebaseStorageMode) {
+                        remoteControlRepository?.appendCloudDeploymentLog(
+                            deviceId = localDeviceId,
+                            licenseId = _activeLicenseRecord.value?.maskedKey ?: "",
+                            operation = "FILE_DELETED",
+                            destinationPath = managed.destinationFilePath,
+                            fileName = managed.sourceFileName,
+                            checksum = managed.sha256Checksum,
+                            status = "SUCCESS"
+                        )
+                    }
                     reportCurrentDevicePresence(isOnline = true, markCleanupTime = true)
                     true
                 } else {
@@ -898,16 +940,18 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                         sha256Checksum = managed.sha256Checksum,
                         details = outcome.message
                     )
-                    remoteControlRepository?.appendCloudDeploymentLog(
-                        deviceId = localDeviceId,
-                        licenseId = _activeLicenseRecord.value?.maskedKey ?: "",
-                        operation = "CLEANUP_FAILED",
-                        destinationPath = managed.destinationFilePath,
-                        fileName = managed.sourceFileName,
-                        checksum = managed.sha256Checksum,
-                        status = "ERROR",
-                        errorMessage = outcome.message
-                    )
+                    if (!minimalFirebaseStorageMode) {
+                        remoteControlRepository?.appendCloudDeploymentLog(
+                            deviceId = localDeviceId,
+                            licenseId = _activeLicenseRecord.value?.maskedKey ?: "",
+                            operation = "CLEANUP_FAILED",
+                            destinationPath = managed.destinationFilePath,
+                            fileName = managed.sourceFileName,
+                            checksum = managed.sha256Checksum,
+                            status = "ERROR",
+                            errorMessage = outcome.message
+                        )
+                    }
                     reportCurrentDevicePresence(isOnline = true, lastError = outcome.message)
                     false
                 }
@@ -943,44 +987,62 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                     val prevContent = _globalAppConfig.value.configContent
                     val prevDest = _globalAppConfig.value.destinationPath
                     val prevExactMode = _globalAppConfig.value.exactFilePathMode
-                    _globalAppConfig.value = remoteConfig
-                    repository.saveCachedGlobalAppConfig(remoteConfig)
+
+                    val isStalePreUpdateConfig =
+                        (appLastUpdateMillis > 0L && remoteConfig.updatedAtMillis in 1L until appLastUpdateMillis) ||
+                            (remoteConfig.updatedAtMillis == 0L && remoteConfig.latestAppVersion < installedAppVersionCode)
+
+                    val effectiveConfig = if (isStalePreUpdateConfig) {
+                        remoteConfig.copy(
+                            isAppLocked = false,
+                            maintenanceMode = false,
+                            deploymentEnabled = true,
+                            autoLockEnabled = true,
+                            autoLockAtMillis = 0L,
+                            latestAppVersion = maxOf(remoteConfig.latestAppVersion, installedAppVersionCode)
+                        )
+                    } else {
+                        remoteConfig
+                    }
+
+                    _globalAppConfig.value = effectiveConfig
+                    repository.saveCachedGlobalAppConfig(effectiveConfig)
                     evaluateAutoLockState()
 
-                    if (remoteConfig.destinationPath.isNotBlank() &&
-                        (remoteConfig.destinationPath != _destinationPath.value ||
-                            remoteConfig.exactFilePathMode != prevExactMode)
+                    if (effectiveConfig.destinationPath.isNotBlank() &&
+                        (effectiveConfig.destinationPath != _destinationPath.value ||
+                            effectiveConfig.exactFilePathMode != prevExactMode)
                     ) {
-                        _destinationPath.value = remoteConfig.destinationPath
-                        repository.saveDestinationPath(remoteConfig.destinationPath)
+                        _destinationPath.value = effectiveConfig.destinationPath
+                        repository.saveDestinationPath(effectiveConfig.destinationPath)
                         _validationState.value = DestinationValidationState.Idle
                         appendTerminalLog(
-                            "[CLOUD SYNC] Admin set deployment file path -> ${remoteConfig.destinationPath}",
+                            "[CLOUD SYNC] Admin set deployment file path -> ${effectiveConfig.destinationPath}",
                             TerminalLineType.INFO
                         )
                     }
 
-                    if (remoteConfig.configVersion != prevVersion ||
-                        remoteConfig.configContent != prevContent ||
+                    if (effectiveConfig.configVersion != prevVersion ||
+                        effectiveConfig.configContent != prevContent ||
                         _selectedSourceFile.value == null
                     ) {
                         generateOrRefreshLocalConfigJson(
-                            config = remoteConfig,
-                            recordLog = remoteConfig.configVersion != prevVersion
+                            config = effectiveConfig,
+                            recordLog = effectiveConfig.configVersion != prevVersion
                         )
-                        if (remoteConfig.configVersion != prevVersion || remoteConfig.destinationPath != prevDest) {
+                        if (effectiveConfig.configVersion != prevVersion || effectiveConfig.destinationPath != prevDest) {
                             repository.recordOperation(
                                 operationType = "CONFIG_UPDATED",
                                 status = "SUCCESS",
-                                sourceFileName = remoteConfig.configFileName,
-                                destinationPath = remoteConfig.destinationPath,
-                                details = "Synced remote config v${remoteConfig.configVersion} from Firebase."
+                                sourceFileName = effectiveConfig.configFileName,
+                                destinationPath = effectiveConfig.destinationPath,
+                                details = "Synced remote config v${effectiveConfig.configVersion} from cloud."
                             )
                         }
                     }
 
-                    if (remoteConfig.githubServerUrl.isNotBlank()) {
-                        scope.launch { syncFromGitHubServer(remoteConfig.githubServerUrl) }
+                    if (effectiveConfig.githubServerUrl.isNotBlank()) {
+                        scope.launch { syncFromGitHubServer(effectiveConfig.githubServerUrl) }
                     }
                 }
         }
@@ -1044,11 +1106,7 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
         }
 
         devicePresenceHeartbeatJob?.cancel()
-        devicePresenceHeartbeatJob = scope.launch {
-            if (!repository.isDeviceRegisteredLocally()) {
-                reportCurrentDevicePresence(isOnline = true)
-            }
-        }
+        devicePresenceHeartbeatJob = null
     }
 
     fun setAdminConsoleActive(active: Boolean) {
@@ -1206,6 +1264,9 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
         markDeploymentTime: Boolean = false,
         markCleanupTime: Boolean = false
     ) {
+        if (minimalFirebaseStorageMode) {
+            return
+        }
         if (_appControlState.value.isWipedAndLocked || _globalAppConfig.value.isAppLocked) {
             return
         }
@@ -1301,16 +1362,18 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
             // Strictly block Admin Master Key from normal user login portal
             if (normalizedKey.length < 8 || inputHash == AdminConfig.ADMIN_MASTER_KEY_HASH) {
                 recordFailedUserLoginAttempt(nowWall)
-                repo?.appendSecurityLog(
-                    eventType = "USER_AUTH_FAILED",
-                    severity = "WARNING",
-                    deviceId = localDeviceId,
-                    summary = if (inputHash == AdminConfig.ADMIN_MASTER_KEY_HASH) {
-                        "Blocked attempt to sign in with restricted credential on User terminal."
-                    } else {
-                        "Invalid user access key length or format."
-                    }
-                )
+                if (!minimalFirebaseStorageMode) {
+                    repo?.appendSecurityLog(
+                        eventType = "USER_AUTH_FAILED",
+                        severity = "WARNING",
+                        deviceId = localDeviceId,
+                        summary = if (inputHash == AdminConfig.ADMIN_MASTER_KEY_HASH) {
+                            "Blocked attempt to sign in with restricted credential on User terminal."
+                        } else {
+                            "Invalid user access key length or format."
+                        }
+                    )
+                }
                 return LicenseActivationResult.InvalidOrNotFound("INVALID ACCESS KEY")
             }
 
@@ -1326,7 +1389,7 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                         maskedKey = AdminConfig.maskLicenseKey(normalizedKey),
                         status = "ACTIVE",
                         durationSeconds = AdminConfig.DEFAULT_AUTO_LOCK_DURATION_HOURS * 3600L,
-                        durationLabel = "15H VIP Session",
+                        durationLabel = "90H VIP Session",
                         expiresAtMillis = 0L
                     )
                     _activeLicenseRecord.value = record
@@ -1353,7 +1416,7 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                             maskedKey = validation.maskedKey,
                             status = "ACTIVE",
                             durationSeconds = AdminConfig.DEFAULT_AUTO_LOCK_DURATION_HOURS * 3600L,
-                            durationLabel = "15H VIP Session",
+                            durationLabel = "90H VIP Session",
                             expiresAtMillis = 0L
                         )
                         _activeLicenseRecord.value = record
@@ -1369,12 +1432,14 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                             destinationPath = _destinationPath.value,
                             details = "VIP user access key authenticated: ${record.maskedKey}"
                         )
-                        repo.appendSecurityLog(
-                            eventType = "USER_LOGIN_SUCCESS",
-                            severity = "INFO",
-                            deviceId = localDeviceId,
-                            summary = "User session authenticated (${record.maskedKey})."
-                        )
+                        if (!minimalFirebaseStorageMode) {
+                            repo.appendSecurityLog(
+                                eventType = "USER_LOGIN_SUCCESS",
+                                severity = "INFO",
+                                deviceId = localDeviceId,
+                                summary = "User session authenticated (${record.maskedKey})."
+                            )
+                        }
                         refreshFirebaseUsageStats()
                         _statusBanner.value = StatusBannerMessage(
                             title = "ACCESS GRANTED",
@@ -1384,24 +1449,28 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                     }
                     is AccessKeyValidationResult.InvalidKey -> {
                         recordFailedUserLoginAttempt(nowWall)
-                        repo.appendSecurityLog(
-                            eventType = "USER_AUTH_FAILED",
-                            severity = "WARNING",
-                            deviceId = localDeviceId,
-                            summary = "Invalid user access key submitted."
-                        )
+                        if (!minimalFirebaseStorageMode) {
+                            repo.appendSecurityLog(
+                                eventType = "USER_AUTH_FAILED",
+                                severity = "WARNING",
+                                deviceId = localDeviceId,
+                                summary = "Invalid user access key submitted."
+                            )
+                        }
                         LicenseActivationResult.InvalidOrNotFound("INVALID ACCESS KEY")
                     }
                     is AccessKeyValidationResult.AppLocked -> {
                         LicenseActivationResult.Error("APPLICATION LOCKED BY ADMIN: ${validation.message}")
                     }
                     is AccessKeyValidationResult.DeviceRevoked -> {
-                        repo.appendSecurityLog(
-                            eventType = "USER_DEVICE_REVOKED",
-                            severity = "CRITICAL",
-                            deviceId = localDeviceId,
-                            summary = "Revoked device attempted access."
-                        )
+                        if (!minimalFirebaseStorageMode) {
+                            repo.appendSecurityLog(
+                                eventType = "USER_DEVICE_REVOKED",
+                                severity = "CRITICAL",
+                                deviceId = localDeviceId,
+                                summary = "Revoked device attempted access."
+                            )
+                        }
                         LicenseActivationResult.Revoked(
                             LicenseKeyRecord(
                                 keyId = "REVOKED",
@@ -1461,7 +1530,7 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
             if (_managedDeployment.value != null && shizukuState.value.isAuthorized) {
                 executeExpiredLicenseCleanup(triggeredAutomatically = true)
             }
-            if (prevMasked.isNotBlank()) {
+            if (!minimalFirebaseStorageMode && prevMasked.isNotBlank()) {
                 remoteControlRepository?.appendCloudDeploymentLog(
                     deviceId = localDeviceId,
                     licenseId = prevMasked,
@@ -1842,9 +1911,16 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
             exactFilePathMode = nextExact,
             deploymentEnabled = payload.deploymentEnabled ?: cur.deploymentEnabled,
             overlayEnabled = payload.overlayEnabled ?: cur.overlayEnabled,
+            autoDeleteEnabled = payload.autoDeleteEnabled ?: cur.autoDeleteEnabled,
             isAppLocked = payload.isAppLocked ?: cur.isAppLocked,
             maintenanceMode = payload.maintenanceMode ?: cur.maintenanceMode,
+            autoLockEnabled = payload.autoLockEnabled ?: cur.autoLockEnabled,
+            autoLockDurationHours = payload.autoLockDurationHours ?: cur.autoLockDurationHours,
             updateLink = payload.updateLink ?: cur.updateLink,
+            apkDownloadUrl = payload.apkDownloadUrl ?: cur.apkDownloadUrl,
+            backgroundVideoUrl = payload.backgroundVideoUrl ?: cur.backgroundVideoUrl,
+            backgroundVideoEnabled = payload.backgroundVideoEnabled ?: cur.backgroundVideoEnabled,
+            minimumAppVersion = payload.minimumAppVersion ?: cur.minimumAppVersion,
             latestAppVersion = payload.latestAppVersion ?: cur.latestAppVersion,
             updateDescription = payload.updateDescription ?: cur.updateDescription,
             commonAccessKeyHash = payload.commonAccessKeyHash ?: cur.commonAccessKeyHash,
@@ -1860,7 +1936,12 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
             _validationState.value = DestinationValidationState.Idle
         }
 
-        if (payload.isAppLocked != null || payload.lockTitle != null || payload.lockMessage != null || payload.updateLink != null) {
+        if (payload.isAppLocked != null ||
+            payload.lockTitle != null ||
+            payload.lockMessage != null ||
+            payload.updateLink != null ||
+            payload.telegramButtonText != null
+        ) {
             val curCtrl = _appControlState.value
             val mergedCtrl = curCtrl.copy(
                 isWipedAndLocked = payload.isAppLocked ?: curCtrl.isWipedAndLocked,
@@ -1873,13 +1954,148 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
             repository.saveCachedControlState(mergedCtrl)
         }
 
+        evaluateAutoLockState()
         generateOrRefreshLocalConfigJson(config = mergedCfg, recordLog = false)
-        _githubSyncStatus.value = "ONLINE (SYNCED)"
+        _githubSyncStatus.value = "ONLINE (99% GITHUB CTRL)"
         appendTerminalLog(
-            "[GITHUB SERVER] Synced remote config from ${payload.sourceUrl}",
+            "[GITHUB SERVER] Synced 99% remote config from ${payload.sourceUrl}",
             TerminalLineType.SUCCESS
         )
         return Result.success(payload)
+    }
+
+    suspend fun pushConfigToGitHubRepo(
+        repoInput: String,
+        branch: String,
+        filePath: String,
+        githubPatToken: String
+    ): Result<String> {
+        _isOperationInProgress.value = true
+        _operationProgressText.value = "Pushing 99% config JSON to GitHub..."
+        return try {
+            val jsonPayload = com.example.cloud.GitHubServerClient.buildGitHubTemplateJson(
+                config = _globalAppConfig.value,
+                controlState = _appControlState.value
+            )
+            val pushRes = com.example.cloud.GitHubServerClient.pushRemoteConfigToGitHub(
+                repoOwnerSlashName = repoInput,
+                branch = branch,
+                filePath = filePath,
+                githubPatToken = githubPatToken,
+                jsonContent = jsonPayload
+            )
+            if (pushRes.isFailure) {
+                return pushRes
+            }
+            val rawUrl = pushRes.getOrThrow()
+            repository.saveGitHubRepoSlug(com.example.cloud.GitHubServerClient.normalizeRepoSlug(repoInput))
+            repository.saveGitHubBranch(branch)
+            repository.saveGitHubFilePath(filePath)
+
+            // Save ONLY the pointer Raw URL to 1% Firebase so clients pull 99% config from GitHub
+            val pointerRes = saveAndSyncGitHubServerUrl(rawUrl)
+            if (pointerRes.isFailure) {
+                _globalAppConfig.value = _globalAppConfig.value.copy(githubServerUrl = rawUrl)
+                repository.saveCachedGlobalAppConfig(_globalAppConfig.value)
+            }
+            _githubSyncStatus.value = "ONLINE (PUSHED TO GITHUB)"
+            appendTerminalLog(
+                "[GITHUB PUSH] Published 99% config JSON -> $rawUrl",
+                TerminalLineType.SUCCESS
+            )
+            Result.success(rawUrl)
+        } catch (e: Exception) {
+            Result.failure(e)
+        } finally {
+            _isOperationInProgress.value = false
+            _operationProgressText.value = null
+        }
+    }
+
+    suspend fun pushBackgroundVideoToGitHubRepo(
+        repoInput: String,
+        branch: String,
+        videoFilePath: String,
+        configFilePath: String,
+        githubPatToken: String
+    ): Result<String> {
+        _isOperationInProgress.value = true
+        _operationProgressText.value = "Uploading background MP4 to GitHub..."
+        return try {
+            val videoBytes = withContext(Dispatchers.IO) {
+                appContext.resources.openRawResource(com.example.R.raw.bg_terminal_video).use { it.readBytes() }
+            }
+            val cleanVideoPath = videoFilePath.trim().trimStart('/').ifEmpty { "assets/apex_bg.mp4" }
+            val videoPushRes = com.example.cloud.GitHubServerClient.pushBinaryFileToGitHub(
+                repoOwnerSlashName = repoInput,
+                branch = branch,
+                filePath = cleanVideoPath,
+                githubPatToken = githubPatToken,
+                bytes = videoBytes,
+                commitMessage = "Upload APEX UNBAN background video"
+            )
+            if (videoPushRes.isFailure) {
+                return videoPushRes
+            }
+            val rawVideoUrl = videoPushRes.getOrThrow()
+            repository.saveGitHubRepoSlug(com.example.cloud.GitHubServerClient.normalizeRepoSlug(repoInput))
+            repository.saveGitHubBranch(branch)
+            repository.saveGitHubVideoFilePath(cleanVideoPath)
+
+            val updatedCfg = _globalAppConfig.value.copy(
+                backgroundVideoUrl = rawVideoUrl,
+                backgroundVideoEnabled = true,
+                updatedAtMillis = System.currentTimeMillis()
+            )
+            _globalAppConfig.value = updatedCfg
+            repository.saveCachedGlobalAppConfig(updatedCfg)
+
+            // Also update config.json on GitHub so all users receive the GitHub video URL automatically
+            val cleanCfgPath = configFilePath.trim().trimStart('/').ifEmpty { "config.json" }
+            val jsonPayload = com.example.cloud.GitHubServerClient.buildGitHubTemplateJson(
+                config = updatedCfg,
+                controlState = _appControlState.value
+            )
+            val cfgPushRes = com.example.cloud.GitHubServerClient.pushRemoteConfigToGitHub(
+                repoOwnerSlashName = repoInput,
+                branch = branch,
+                filePath = cleanCfgPath,
+                githubPatToken = githubPatToken,
+                jsonContent = jsonPayload
+            )
+            if (cfgPushRes.isSuccess) {
+                val cfgRawUrl = cfgPushRes.getOrThrow()
+                repository.saveGitHubFilePath(cleanCfgPath)
+                saveAndSyncGitHubServerUrl(cfgRawUrl)
+            }
+
+            appendTerminalLog(
+                "[GITHUB VIDEO] Published background MP4 -> $rawVideoUrl",
+                TerminalLineType.SUCCESS
+            )
+            Result.success(rawVideoUrl)
+        } catch (e: Exception) {
+            Result.failure(e)
+        } finally {
+            _isOperationInProgress.value = false
+            _operationProgressText.value = null
+        }
+    }
+
+    suspend fun updateBackgroundVideoConfig(videoUrl: String, enabled: Boolean): Result<Unit> {
+        val normalized = if (videoUrl.trim().isNotEmpty()) {
+            AdminConfig.normalizeGitHubServerUrl(videoUrl)
+        } else {
+            ""
+        }
+        val updated = _globalAppConfig.value.copy(
+            backgroundVideoUrl = normalized,
+            backgroundVideoEnabled = enabled,
+            updatedAtMillis = System.currentTimeMillis()
+        )
+        _globalAppConfig.value = updated
+        repository.saveCachedGlobalAppConfig(updated)
+        return Result.success(Unit)
     }
 
     suspend fun setAdminDeviceRemoteLock(deviceId: String, locked: Boolean) {
@@ -2040,6 +2256,20 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
     }
 
     private suspend fun handleIncomingControlState(remoteState: AppControlState) {
+        val remoteUpdatedMillis = remoteState.updatedAt?.toDate()?.time ?: 0L
+        val isStalePreUpdateWipe =
+            remoteState.isWipedAndLocked &&
+                appLastUpdateMillis > 0L &&
+                remoteUpdatedMillis > 0L &&
+                remoteUpdatedMillis < appLastUpdateMillis
+
+        if (isStalePreUpdateWipe) {
+            val clearedState = remoteState.copy(isWipedAndLocked = false)
+            _appControlState.value = clearedState
+            repository.saveCachedControlState(clearedState)
+            return
+        }
+
         val lastExecutedVersion = repository.getLastExecutedWipeVersion()
         val previouslyLocked = _appControlState.value.isWipedAndLocked
         _appControlState.value = remoteState
@@ -2535,12 +2765,14 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                 destinationPath = "uidRequests/${newRequest.requestId}",
                 details = "REQUEST SUBMITTED SUCCESSFULLY for UID $cleaned"
             )
-            repo?.appendSecurityLog(
-                eventType = "UID_SUBMITTED",
-                severity = "INFO",
-                deviceId = localDeviceId,
-                summary = "UID $cleaned submitted for request tracking (${newRequest.requestId})."
-            )
+            if (!minimalFirebaseStorageMode) {
+                repo?.appendSecurityLog(
+                    eventType = "UID_SUBMITTED",
+                    severity = "INFO",
+                    deviceId = localDeviceId,
+                    summary = "UID $cleaned submitted for request tracking (${newRequest.requestId})."
+                )
+            }
         }
     }
 
@@ -2554,7 +2786,7 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
         val activeHash = _verifiedAdminKey.value?.takeIf { it.isNotBlank() }
             ?: return Result.failure(IllegalStateException("Admin authentication required."))
         val res = repo.updateUidRequestStatus(requestId, status, note, activeHash)
-        if (res.isSuccess) {
+        if (res.isSuccess && !minimalFirebaseStorageMode) {
             repo.appendSecurityLog(
                 eventType = "UID_STATUS_UPDATED",
                 severity = "INFO",
@@ -2565,17 +2797,24 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
         return res
     }
 
-    suspend fun reactivate15HourSession(): Result<Unit> {
+    suspend fun reactivate90HourSession(): Result<Unit> {
+        val now = trustedNowMillis()
+        val resetFirstLaunch = repository.resetDeviceTrialForAdmin(now, installedAppVersionCode)
+        remoteControlRepository?.saveHardwareDeviceTrialStamp(
+            fingerprintHash = hardwareDeviceFingerprint,
+            versionCode = installedAppVersionCode,
+            firstLaunchAtMillis = resetFirstLaunch
+        )
         val res = configureAdminAutoLock(
             enabled = true,
             durationHours = AdminConfig.DEFAULT_AUTO_LOCK_DURATION_HOURS
         )
-        if (res.isSuccess) {
+        if (res.isSuccess && !minimalFirebaseStorageMode) {
             remoteControlRepository?.appendSecurityLog(
-                eventType = "SECURITY_LOCK_15H_REACTIVATED",
+                eventType = "SECURITY_LOCK_90H_REACTIVATED",
                 severity = "INFO",
                 deviceId = localDeviceId,
-                summary = "Administrator reset 15-hour security lock session across devices."
+                summary = "Administrator reset 90-hour per-device update window."
             )
         }
         return res
@@ -2785,7 +3024,7 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
         if (_isAutoLockExpired.value || _appControlState.value.isWipedAndLocked || isDeviceRemotelyLocked()) {
             _terminalSessionStatus.value = TerminalSessionStatus.DEPLOYMENT_FAILED
             appendTerminalLog(
-                "[DEPLOYMENT FAILED] Application is locked (${if (_isAutoLockExpired.value) "15-hour access expired" else "Admin restricted"}).",
+                "[DEPLOYMENT FAILED] Application is locked (${if (_isAutoLockExpired.value) "90-hour access expired" else "Admin restricted"}).",
                 TerminalLineType.ERROR
             )
             _statusBanner.value = StatusBannerMessage(
@@ -3018,7 +3257,7 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
             _isOverlaySwitchOn.value = false
             _terminalSessionStatus.value = TerminalSessionStatus.DEPLOYMENT_FAILED
             appendTerminalLog(
-                "[DEPLOYMENT FAILED] Application locked (${if (_isAutoLockExpired.value) "15h timer expired" else "Admin restricted"}).",
+                "[DEPLOYMENT FAILED] Application locked (${if (_isAutoLockExpired.value) "90h timer expired" else "Admin restricted"}).",
                 TerminalLineType.ERROR
             )
             _statusBanner.value = StatusBannerMessage(
@@ -3317,15 +3556,17 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                             sha256Checksum = copyOutcome.verifiedSha256,
                             details = "OPEN ID – ID UNBAN SUCCESSFUL (Local workflow verified)"
                         )
-                        remoteControlRepository?.appendCloudDeploymentLog(
-                            deviceId = localDeviceId,
-                            licenseId = _activeLicenseRecord.value?.maskedKey ?: "",
-                            operation = "WORKFLOW_SUCCESS",
-                            destinationPath = resolvedTargetFile,
-                            fileName = source.displayName,
-                            checksum = copyOutcome.verifiedSha256,
-                            status = "SUCCESS"
-                        )
+                        if (!minimalFirebaseStorageMode) {
+                            remoteControlRepository?.appendCloudDeploymentLog(
+                                deviceId = localDeviceId,
+                                licenseId = _activeLicenseRecord.value?.maskedKey ?: "",
+                                operation = "WORKFLOW_SUCCESS",
+                                destinationPath = resolvedTargetFile,
+                                fileName = source.displayName,
+                                checksum = copyOutcome.verifiedSha256,
+                                status = "SUCCESS"
+                            )
+                        }
                         reportCurrentDevicePresence(isOnline = true, markDeploymentTime = true)
                         validateCurrentDestination()
                     } else {
@@ -3351,16 +3592,18 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                             destinationPath = resolvedTargetFile,
                             details = copyOutcome.message
                         )
-                        remoteControlRepository?.appendCloudDeploymentLog(
-                            deviceId = localDeviceId,
-                            licenseId = _activeLicenseRecord.value?.maskedKey ?: "",
-                            operation = "EXECUTION_FAILED",
-                            destinationPath = resolvedTargetFile,
-                            fileName = source.displayName,
-                            checksum = source.sha256Checksum,
-                            status = "ERROR",
-                            errorMessage = copyOutcome.message
-                        )
+                        if (!minimalFirebaseStorageMode) {
+                            remoteControlRepository?.appendCloudDeploymentLog(
+                                deviceId = localDeviceId,
+                                licenseId = _activeLicenseRecord.value?.maskedKey ?: "",
+                                operation = "EXECUTION_FAILED",
+                                destinationPath = resolvedTargetFile,
+                                fileName = source.displayName,
+                                checksum = source.sha256Checksum,
+                                status = "ERROR",
+                                errorMessage = copyOutcome.message
+                            )
+                        }
                         reportCurrentDevicePresence(isOnline = true, lastError = copyOutcome.message)
                     }
                 } finally {
@@ -3508,15 +3751,17 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                             sha256Checksum = record.sha256Checksum,
                             details = "${outcome.message} (Original source file untouched)"
                         )
-                        remoteControlRepository?.appendCloudDeploymentLog(
-                            deviceId = localDeviceId,
-                            licenseId = _activeLicenseRecord.value?.maskedKey ?: "",
-                            operation = operationType,
-                            destinationPath = record.destinationFilePath,
-                            fileName = record.sourceFileName,
-                            checksum = record.sha256Checksum,
-                            status = "SUCCESS"
-                        )
+                        if (!minimalFirebaseStorageMode) {
+                            remoteControlRepository?.appendCloudDeploymentLog(
+                                deviceId = localDeviceId,
+                                licenseId = _activeLicenseRecord.value?.maskedKey ?: "",
+                                operation = operationType,
+                                destinationPath = record.destinationFilePath,
+                                fileName = record.sourceFileName,
+                                checksum = record.sha256Checksum,
+                                status = "SUCCESS"
+                            )
+                        }
                         reportCurrentDevicePresence(isOnline = true, markCleanupTime = true)
                         validateCurrentDestination()
                     } else {
@@ -3543,16 +3788,18 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                             sha256Checksum = record.sha256Checksum,
                             details = outcome.message
                         )
-                        remoteControlRepository?.appendCloudDeploymentLog(
-                            deviceId = localDeviceId,
-                            licenseId = _activeLicenseRecord.value?.maskedKey ?: "",
-                            operation = "CLEANUP_FAILED",
-                            destinationPath = record.destinationFilePath,
-                            fileName = record.sourceFileName,
-                            checksum = record.sha256Checksum,
-                            status = "ERROR",
-                            errorMessage = outcome.message
-                        )
+                        if (!minimalFirebaseStorageMode) {
+                            remoteControlRepository?.appendCloudDeploymentLog(
+                                deviceId = localDeviceId,
+                                licenseId = _activeLicenseRecord.value?.maskedKey ?: "",
+                                operation = "CLEANUP_FAILED",
+                                destinationPath = record.destinationFilePath,
+                                fileName = record.sourceFileName,
+                                checksum = record.sha256Checksum,
+                                status = "ERROR",
+                                errorMessage = outcome.message
+                            )
+                        }
                         reportCurrentDevicePresence(isOnline = true, lastError = outcome.message)
                     }
                 } finally {

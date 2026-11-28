@@ -139,7 +139,9 @@ fun VipDashboardTab(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val telegramUrl = globalConfig.updateLink.trim().ifBlank { AdminConfig.DEFAULT_TELEGRAM_URL }
+    val telegramUrl = globalConfig.updateLink.trim().takeIf {
+        !AdminConfig.isLegacyOrEmptyTelegramUrl(it)
+    } ?: AdminConfig.DEFAULT_TELEGRAM_URL
 
     Column(
         modifier = modifier
@@ -156,7 +158,7 @@ fun VipDashboardTab(
             isDeviceVerified = true
         )
 
-        // Pre-expiry 15-hour warning banner (<= 60 minutes remaining)
+        // Pre-expiry 90-hour device update warning banner (<= 60 minutes remaining)
         AnimatedVisibility(visible = isAutoLockWarning && autoLockRemainingSeconds > 0L) {
             Surface(
                 color = ApexDangerContainer,
@@ -178,13 +180,13 @@ fun VipDashboardTab(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "15-HOUR SECURITY LOCK WARNING",
+                            text = "90-HOUR DEVICE UPDATE WARNING",
                             style = MaterialTheme.typography.labelMedium,
                             color = ApexDangerRed,
                             fontWeight = FontWeight.ExtraBold
                         )
                         Text(
-                            text = "Session locks automatically in ${AdminConfig.formatDurationHms(autoLockRemainingSeconds)}. Save work or contact admin via Telegram.",
+                            text = "Device window ends in ${AdminConfig.formatDurationHms(autoLockRemainingSeconds)}. Join Telegram for the new APK update.",
                             style = MaterialTheme.typography.bodySmall,
                             color = ApexTextPrimary
                         )
@@ -255,14 +257,14 @@ fun VipDashboardTab(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Default.Timer,
-                            contentDescription = "15h Session Timer",
+                            contentDescription = "90h Device Window Timer",
                             tint = if (isAutoLockWarning) ApexDangerRed else ApexLuxuryGold,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text(
-                                text = "SESSION TIMER (15H WINDOW)",
+                                text = "DEVICE WINDOW (90H)",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = ApexTextSecondary
                             )
@@ -310,14 +312,14 @@ fun VipDashboardTab(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     VipTelemetryChip(
-                        label = "FIREBASE",
-                        value = if (isCloudSyncActive) "SYNCED" else "CONNECTING",
+                        label = "FIREBASE (1%)",
+                        value = if (isCloudSyncActive) "MINIMAL" else "CONNECTING",
                         accent = if (isCloudSyncActive) ApexPrimaryEmerald else ApexLuxuryGold,
                         modifier = Modifier.weight(1f)
                     )
                     VipTelemetryChip(
-                        label = "GITHUB SRV",
-                        value = if (globalConfig.githubServerUrl.isNotBlank()) "LINKED" else "STANDBY",
+                        label = "GITHUB (99%)",
+                        value = if (globalConfig.githubServerUrl.isNotBlank()) "ACTIVE" else "STANDBY",
                         accent = if (globalConfig.githubServerUrl.isNotBlank()) ApexCyanAccent else ApexTextSecondary,
                         modifier = Modifier.weight(1f)
                     )
@@ -947,7 +949,7 @@ fun SettingsTab(
                     color = ApexPrimaryEmerald
                 )
                 Text(
-                    text = "15-Hour Auto-Lock Timer: ${AdminConfig.formatDurationHms(autoLockRemainingSeconds)}",
+                    text = "90-Hour Device Timer: ${AdminConfig.formatDurationHms(autoLockRemainingSeconds)}",
                     style = MaterialTheme.typography.bodySmall,
                     fontFamily = FontFamily.Monospace,
                     color = ApexTextPrimary

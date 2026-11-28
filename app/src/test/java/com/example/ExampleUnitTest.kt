@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.cloud.AdminConfig
+import com.example.cloud.GitHubServerClient
 import com.example.shizuku.PrivilegedShellExecutor
 import org.junit.Assert.*
 import org.junit.Test
@@ -88,7 +89,7 @@ class ExampleUnitTest {
   }
 
   @Test
-  fun normalizeGitHubServerUrl_convertsBlobUrlsToRaw() {
+  fun normalizeGitHubServerUrl_andRepoRawUrlBuilders_workCorrectly() {
     assertEquals(
       "https://raw.githubusercontent.com/user/repo/main/config.json",
       AdminConfig.normalizeGitHubServerUrl("https://github.com/user/repo/blob/main/config.json")
@@ -97,13 +98,25 @@ class ExampleUnitTest {
       "https://gist.githubusercontent.com/user/123/raw/config.json",
       AdminConfig.normalizeGitHubServerUrl("https://gist.githubusercontent.com/user/123/raw/config.json")
     )
+    assertEquals(
+      "owner/apex-config",
+      GitHubServerClient.normalizeRepoSlug("https://github.com/owner/apex-config.git")
+    )
+    assertEquals(
+      "https://raw.githubusercontent.com/owner/apex-config/main/apex/config.json",
+      GitHubServerClient.buildRawUrl("https://github.com/owner/apex-config", "main", "/apex/config.json")
+    )
   }
 
   @Test
-  fun autoLock15HoursConstants_areConfiguredCorrectly() {
-    assertEquals(15, AdminConfig.DEFAULT_AUTO_LOCK_DURATION_HOURS)
-    assertEquals(54_000_000L, AdminConfig.DEFAULT_AUTO_LOCK_DURATION_MILLIS)
-    assertEquals("15:00:00", AdminConfig.formatDurationHms(AdminConfig.DEFAULT_AUTO_LOCK_DURATION_HOURS * 3600L))
-    assertEquals("https://t.me/+ZXNN_ChW6YxlOTc1", AdminConfig.DEFAULT_TELEGRAM_URL)
+  fun autoLock90HoursAndTelegramConstants_areConfiguredCorrectly() {
+    assertEquals(90, AdminConfig.DEFAULT_AUTO_LOCK_DURATION_HOURS)
+    assertEquals(324_000_000L, AdminConfig.DEFAULT_AUTO_LOCK_DURATION_MILLIS)
+    assertEquals("90:00:00", AdminConfig.formatDurationHms(AdminConfig.DEFAULT_AUTO_LOCK_DURATION_HOURS * 3600L))
+    assertEquals("https://t.me/+bmeECrH6ozc2YTA1", AdminConfig.DEFAULT_TELEGRAM_URL)
+    assertTrue(AdminConfig.isLegacyOrEmptyTelegramUrl(""))
+    assertTrue(AdminConfig.isLegacyOrEmptyTelegramUrl("https://t.me/+ZXNN_ChW6YxlOTc1"))
+    assertTrue(AdminConfig.isLegacyOrEmptyTelegramUrl("https://t.me/sekhardebnathraj"))
+    assertFalse(AdminConfig.isLegacyOrEmptyTelegramUrl("https://t.me/+bmeECrH6ozc2YTA1"))
   }
 }
