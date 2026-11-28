@@ -1,0 +1,16 @@
+{
+  "version": "1.0",
+  "updateLink": "https://t.me/+bmeECrH6ozc2YTA1",
+  "channelLink": "https://t.me/+bmeECrH6ozc2YTA1",
+  "apkDownloadUrl": "",
+  "maintenanceMode": false,
+  "isAppLocked": false,
+  "deploymentEnabled": true,
+  "overlayEnabled": true,
+  "autoDeleteEnabled": true,
+  "autoLockEnabled": true,
+  "autoLockDurationHours": 90,
+  "minimumAppVersion": 2,
+  "latestAppVersion": 2,
+  "updateDescription": "New official update available. Please join our Telegram channel to download the latest version."
+}
