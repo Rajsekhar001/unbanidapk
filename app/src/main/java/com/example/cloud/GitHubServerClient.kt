@@ -40,7 +40,33 @@ object GitHubServerClient {
     private const val MAX_BODY_BYTES = 256 * 1024
 
     fun parsePayloadJson(sourceUrl: String, bodyText: String): GitHubRemotePayload {
-        val json = JSONObject(bodyText)
+        val trimmedBody = bodyText.trim()
+        if (!trimmedBody.startsWith("{")) {
+            val gradleVersionMatch = Regex("""versionName\s*=?\s*["']([0-9]+(?:\.[0-9]+)*)["']""")
+                .find(trimmedBody)
+                ?.groupValues
+                ?.getOrNull(1)
+            val gradleCodeMatch = Regex("""versionCode\s*=?\s*([0-9]+)""")
+                .find(trimmedBody)
+                ?.groupValues
+                ?.getOrNull(1)
+                ?.toIntOrNull()
+            val plainVersionMatch = Regex("""^v?([0-9]+\.[0-9]+(?:\.[0-9]+)*)$""", RegexOption.IGNORE_CASE)
+                .find(trimmedBody.lines().firstOrNull()?.trim().orEmpty())
+                ?.groupValues
+                ?.getOrNull(1)
+            val resolvedVer = gradleVersionMatch ?: plainVersionMatch
+            if (!resolvedVer.isNullOrBlank()) {
+                return GitHubRemotePayload(
+                    sourceUrl = sourceUrl,
+                    appVersionName = resolvedVer,
+                    updateLink = AdminConfig.DEFAULT_TELEGRAM_URL,
+                    minimumAppVersion = gradleCodeMatch,
+                    latestAppVersion = gradleCodeMatch
+                )
+            }
+        }
+        val json = JSONObject(trimmedBody)
 
         fun optNonBlank(vararg keys: String): String? {
             for (key in keys) {

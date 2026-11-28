@@ -1026,7 +1026,17 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                         (appLastUpdateMillis > 0L && remoteConfig.updatedAtMillis in 1L until appLastUpdateMillis) ||
                             (remoteConfig.updatedAtMillis == 0L && remoteConfig.latestAppVersion < installedAppVersionCode)
 
-                    val effectiveConfig = if (isStalePreUpdateConfig) {
+                    val prevConfig = _globalAppConfig.value
+                    val preservedGitHubUrl = remoteConfig.githubServerUrl.ifBlank { prevConfig.githubServerUrl }
+                    val preservedVersionName = if (
+                        AdminConfig.isVersionNewer(remoteConfig.appVersionName, prevConfig.appVersionName)
+                    ) {
+                        prevConfig.appVersionName
+                    } else {
+                        remoteConfig.appVersionName
+                    }
+
+                    val effectiveConfig = (if (isStalePreUpdateConfig) {
                         remoteConfig.copy(
                             isAppLocked = false,
                             maintenanceMode = false,
@@ -1037,7 +1047,10 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                         )
                     } else {
                         remoteConfig
-                    }
+                    }).copy(
+                        githubServerUrl = preservedGitHubUrl,
+                        appVersionName = preservedVersionName
+                    )
 
                     _globalAppConfig.value = effectiveConfig
                     repository.saveCachedGlobalAppConfig(effectiveConfig)

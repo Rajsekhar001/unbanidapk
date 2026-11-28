@@ -586,13 +586,17 @@ class RemoteControlRepository(
         try {
             globalAppConfigRef.set(payload, SetOptions.merge()).await()
             if (cleanUpdateLink.isNotBlank()) {
-                globalControlRef.set(
-                    mapOf(
-                        "telegramUrl" to cleanUpdateLink,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    ),
-                    SetOptions.merge()
-                ).await()
+                try {
+                    globalControlRef.set(
+                        mapOf(
+                            "telegramUrl" to cleanUpdateLink,
+                            "adminKeyHash" to AdminConfig.ADMIN_MASTER_KEY_HASH,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        ),
+                        SetOptions.merge()
+                    ).await()
+                } catch (_: Exception) {
+                }
             }
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, path)
@@ -697,13 +701,17 @@ class RemoteControlRepository(
         return try {
             globalAppConfigRef.set(payload, SetOptions.merge()).await()
             if (unlockAppNow) {
-                globalControlRef.set(
-                    mapOf(
-                        "isWipedAndLocked" to false,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    ),
-                    SetOptions.merge()
-                ).await()
+                try {
+                    globalControlRef.set(
+                        mapOf(
+                            "isWipedAndLocked" to false,
+                            "adminKeyHash" to AdminConfig.ADMIN_MASTER_KEY_HASH,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        ),
+                        SetOptions.merge()
+                    ).await()
+                } catch (_: Exception) {
+                }
             }
             Result.success(Unit)
         } catch (e: kotlinx.coroutines.CancellationException) {
