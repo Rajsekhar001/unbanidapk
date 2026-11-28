@@ -28,7 +28,18 @@ class ExampleUnitTest {
   @Test
   fun resolveTargetFilePath_preservesUnrestrictedAdminSpecifiedPaths() {
     assertEquals(
-      "/storage/emulated/0/Android/data/com.dts.freefireindia/files/localConfig.json",
+      "/storage/emulated/0/Android/data/com.garena.game.ffi/files/localConfig.json",
+      AdminConfig.DEFAULT_DESTINATION_PATH
+    )
+    assertEquals(
+      "/storage/emulated/0/Android/data/com.garena.game.ffi/files/localConfig.json",
+      PrivilegedShellExecutor.resolveTargetFilePath(
+        "/storage/emulated/0/Android/data/com.garena.game.ffi/files/",
+        AdminConfig.DEFAULT_CONFIG_FILE_NAME
+      )
+    )
+    assertEquals(
+      "/storage/emulated/0/Android/data/com.garena.game.ffi/files/localConfig.json",
       PrivilegedShellExecutor.resolveTargetFilePath(
         AdminConfig.PRESET_FF_INDIA_PATH,
         AdminConfig.DEFAULT_CONFIG_FILE_NAME
@@ -63,9 +74,9 @@ class ExampleUnitTest {
       )
     )
     assertEquals(
-      "/storage/emulated/0/Android/data/com.dts.freefireindia/files/custom_exact_file",
+      "/storage/emulated/0/Android/data/com.garena.game.ffi/files/custom_exact_file",
       PrivilegedShellExecutor.resolveTargetFilePath(
-        "/storage/emulated/0/Android/data/com.dts.freefireindia/files/custom_exact_file",
+        "/storage/emulated/0/Android/data/com.garena.game.ffi/files/custom_exact_file",
         AdminConfig.DEFAULT_CONFIG_FILE_NAME,
         forceExactFile = true
       )

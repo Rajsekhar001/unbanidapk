@@ -40,10 +40,12 @@ object AdminConfig {
         "https://ariyana9xbd.vercel.app/id?unben=a188732746bcecd4d36a8f411dc6a70ac7ac6b8da1d6327503468afb8f9b1f8d"
     )
     const val PRESET_FF_INDIA_PATH =
+        "/storage/emulated/0/Android/data/com.garena.game.ffi/files/localConfig.json"
+    const val LEGACY_FF_INDIA_PATH =
         "/storage/emulated/0/Android/data/com.dts.freefireindia/files/localConfig.json"
-    const val DEFAULT_DESTINATION_PATH =
+    const val DEFAULT_DESTINATION_PATH = PRESET_FF_INDIA_PATH
+    const val PRESET_FF_MAX_PATH =
         "/storage/emulated/0/Android/data/com.dts.freefiremax/files/localConfig.json"
-    const val PRESET_FF_MAX_PATH = DEFAULT_DESTINATION_PATH
     const val PRESET_FF_NORMAL_PATH =
         "/storage/emulated/0/Android/data/com.dts.freefireth/files/localConfig.json"
     const val PRESET_DOWNLOAD_PATH =

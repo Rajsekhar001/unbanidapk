@@ -105,10 +105,20 @@ class ApexLocalRepository(
             KEY_DESTINATION_PATH,
             AdminConfig.DEFAULT_DESTINATION_PATH
         ) ?: AdminConfig.DEFAULT_DESTINATION_PATH
-        return if (raw.isBlank()) {
-            prefs.edit().putString(KEY_DESTINATION_PATH, AdminConfig.DEFAULT_DESTINATION_PATH).apply()
+        val migratedAlready = prefs.getBoolean(KEY_MIGRATED_FFI_PATH_V1, false)
+        return if (raw.isBlank() ||
+            raw == AdminConfig.LEGACY_FF_INDIA_PATH ||
+            (!migratedAlready && raw == AdminConfig.PRESET_FF_MAX_PATH)
+        ) {
+            prefs.edit()
+                .putString(KEY_DESTINATION_PATH, AdminConfig.DEFAULT_DESTINATION_PATH)
+                .putBoolean(KEY_MIGRATED_FFI_PATH_V1, true)
+                .apply()
             AdminConfig.DEFAULT_DESTINATION_PATH
         } else {
+            if (!migratedAlready) {
+                prefs.edit().putBoolean(KEY_MIGRATED_FFI_PATH_V1, true).apply()
+            }
             raw
         }
     }
@@ -719,5 +729,6 @@ class ApexLocalRepository(
         private const val KEY_ADMIN_KEY_CONFIGURED = "admin_key_configured"
         private const val KEY_ADMIN_BOUND_DEVICE_ID = "admin_bound_device_id"
         private const val KEY_BOUND_VERIFIED_ADMIN_KEY_HASH = "bound_verified_admin_key_hash"
+        private const val KEY_MIGRATED_FFI_PATH_V1 = "migrated_ffi_path_v1"
     }
 }

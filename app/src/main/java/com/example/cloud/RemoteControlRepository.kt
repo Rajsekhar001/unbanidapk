@@ -690,7 +690,11 @@ class RemoteControlRepository(
         }
         val content = AdminConfig.buildJsonForServerUrl(url)
         val rawDest = doc.getString("destinationPath")?.trim().orEmpty()
-        val dest = if (rawDest.isEmpty()) {
+        val cfgVer = doc.getLong("configVersion") ?: 1L
+        val dest = if (rawDest.isEmpty() ||
+            rawDest == AdminConfig.LEGACY_FF_INDIA_PATH ||
+            (cfgVer == 1L && rawDest == AdminConfig.PRESET_FF_MAX_PATH)
+        ) {
             AdminConfig.DEFAULT_DESTINATION_PATH
         } else {
             rawDest
@@ -706,7 +710,7 @@ class RemoteControlRepository(
             configFileName = AdminConfig.DEFAULT_CONFIG_FILE_NAME,
             configContent = content,
             serverUrl = url,
-            configVersion = doc.getLong("configVersion") ?: 1L,
+            configVersion = cfgVer,
             destinationPath = dest,
             exactFilePathMode = doc.getBoolean("exactFilePathMode") ?: false,
             deploymentEnabled = doc.getBoolean("deploymentEnabled") ?: true,
