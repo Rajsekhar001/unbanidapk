@@ -1,0 +1,106 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function adminMasterKeyHash() {
+      return '7206044bcb98b26d9c2f58604b0bae7f0f9722b94859c72a388c587344208935';
+    }
+
+    function isAdmin() {
+      return (isAuthenticated() && (
+        request.auth.token.admin == true ||
+        (exists(/databases/$(database)/documents/admin_config/master_key) &&
+         request.auth.uid == get(/databases/$(database)/documents/admin_config/master_key).data.boundDeviceId)
+      )) || (
+        request.resource != null &&
+        request.resource.data.adminKeyHash == adminMasterKeyHash()
+      );
+    }
+
+    // 1. admin_config: Hashed master admin verification (zero plaintext key stored)
+    match /admin_config/{configId} {
+      allow read: if true;
+      allow create, update: if request.resource != null &&
+        !('adminKey' in request.resource.data) &&
+        request.resource.data.adminKeyHash == adminMasterKeyHash();
+      allow delete: if false;
+    }
+
+    // 2. appConfig: App configuration, update link, destination path, and lock flags
+    match /appConfig/{docId} {
+      allow read: if true;
+      allow write: if request.resource == null ||
+        (!('adminKey' in request.resource.data) &&
+         (!('adminKeyHash' in request.resource.data) || request.resource.data.adminKeyHash == adminMasterKeyHash()));
+    }
+
+    // 3. app_control: Global app lock and Telegram channel redirect
+    match /app_control/{controlId} {
+      allow read: if true;
+      allow write: if request.resource != null &&
+        !('adminKey' in request.resource.data) &&
+        request.resource.data.adminKeyHash == adminMasterKeyHash();
+      allow delete: if false;
+    }
+
+    // 4. uidRequests: Persistent user UID submissions & Admin queue status updates
+    match /uidRequests/{requestId} {
+      allow read: if true;
+      allow create: if request.resource != null &&
+        request.resource.data.uid is string &&
+        request.resource.data.uid.size() >= 6 &&
+        request.resource.data.uid.size() <= 15 &&
+        request.resource.data.deviceId is string &&
+        request.resource.data.status == 'PENDING';
+      allow update: if isAdmin() &&
+        request.resource.data.status in ['PENDING', 'PROCESSING', 'COMPLETED', 'REJECTED'];
+      allow delete: if isAdmin();
+    }
+
+    // 5. securityLogs: Immutable security & session audit stream
+    match /securityLogs/{logId} {
+      allow read: if true;
+      allow create: if request.resource != null &&
+        request.resource.data.eventType is string &&
+        request.resource.data.severity in ['INFO', 'WARNING', 'CRITICAL'];
+      allow update, delete: if false;
+    }
+
+    // 6. deploymentLogs: Allow log creation and reading
+    match /deploymentLogs/{logId} {
+      allow read: if true;
+      allow create, update: if true;
+      allow delete: if isAdmin();
+    }
+
+    // 7. device_presence: Allow device presence heartbeats without PERMISSION_DENIED
+    match /device_presence/{deviceId} {
+      allow read: if true;
+      allow write: if true;
+    }
+
+    // 8. devices: Allow device registration and status sync
+    match /devices/{deviceId} {
+      allow read: if true;
+      allow create, update: if true;
+      allow delete: if isAdmin();
+    }
+
+    // 9. licenseKeys: Allow license key verification
+    match /licenseKeys/{keyId} {
+      allow read: if true;
+      allow create, update: if true;
+      allow delete: if isAdmin();
+    }
+
+    // Default deny for unmapped documents
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

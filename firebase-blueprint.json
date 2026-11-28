@@ -1,0 +1,267 @@
+{
+  "entities": {
+    "AdminMasterKeyConfig": {
+      "title": "AdminMasterKeyConfig",
+      "description": "SHA-256 hashed Admin Secret Key verification document (/admin_config/master_key). Zero plaintext keys stored.",
+      "type": "object",
+      "properties": {
+        "adminKeyHash": { "type": "string" },
+        "boundDeviceId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminKeyHash", "createdAt", "updatedAt"]
+    },
+    "AppControlState": {
+      "title": "AppControlState",
+      "description": "Global remote control document (/app_control/global_state) governing security lock and Telegram redirect.",
+      "type": "object",
+      "properties": {
+        "isWipedAndLocked": { "type": "boolean" },
+        "wipeCommandVersion": { "type": "integer" },
+        "lockTitle": { "type": "string" },
+        "lockMessage": { "type": "string" },
+        "telegramUrl": { "type": "string" },
+        "telegramButtonText": { "type": "string" },
+        "adminKeyHash": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "isWipedAndLocked",
+        "wipeCommandVersion",
+        "lockTitle",
+        "lockMessage",
+        "telegramUrl",
+        "telegramButtonText",
+        "adminKeyHash",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UidRequestRecord": {
+      "title": "UidRequestRecord",
+      "description": "Persistent user Game UID request record (/uidRequests/{requestId}).",
+      "type": "object",
+      "properties": {
+        "requestId": { "type": "string" },
+        "uid": { "type": "string" },
+        "deviceId": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "PROCESSING", "COMPLETED", "REJECTED"] },
+        "note": { "type": "string" },
+        "createdAtMillis": { "type": "integer" },
+        "updatedAtMillis": { "type": "integer" },
+        "adminKeyHash": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requestId", "uid", "deviceId", "status", "createdAtMillis", "updatedAtMillis"]
+    },
+    "SecurityLogRecord": {
+      "title": "SecurityLogRecord",
+      "description": "Immutable security & session audit record (/securityLogs/{logId}).",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string" },
+        "eventType": { "type": "string" },
+        "severity": { "type": "string", "enum": ["INFO", "WARNING", "CRITICAL"] },
+        "deviceId": { "type": "string" },
+        "summary": { "type": "string" },
+        "timestampMillis": { "type": "integer" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["logId", "eventType", "severity", "deviceId", "summary", "timestampMillis"]
+    },
+    "DevicePresenceTelemetry": {
+      "title": "DevicePresenceTelemetry",
+      "description": "Real-time device presence document (/device_presence/{deviceId}).",
+      "type": "object",
+      "properties": {
+        "deviceId": { "type": "string" },
+        "deviceName": { "type": "string" },
+        "androidVersion": { "type": "string" },
+        "isOnline": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["deviceId", "deviceName", "androidVersion", "isOnline", "updatedAt"]
+    },
+    "GlobalAppConfig": {
+      "title": "GlobalAppConfig",
+      "description": "Global localConfig.json configuration, destination path, 15-hour auto-lock, and user key hash (/appConfig/global).",
+      "type": "object",
+      "properties": {
+        "configFileName": { "type": "string" },
+        "configContent": { "type": "string" },
+        "serverUrl": { "type": "string" },
+        "configVersion": { "type": "integer" },
+        "destinationPath": { "type": "string" },
+        "deploymentEnabled": { "type": "boolean" },
+        "overlayEnabled": { "type": "boolean" },
+        "autoDeleteEnabled": { "type": "boolean" },
+        "minimumAppVersion": { "type": "integer" },
+        "latestAppVersion": { "type": "integer" },
+        "updateDescription": { "type": "string" },
+        "maintenanceMode": { "type": "boolean" },
+        "isAppLocked": { "type": "boolean" },
+        "commonAccessKeyHash": { "type": "string" },
+        "commonAccessKeyMasked": { "type": "string" },
+        "updateLink": { "type": "string" },
+        "autoLockEnabled": { "type": "boolean" },
+        "autoLockDurationHours": { "type": "integer" },
+        "autoLockAtMillis": { "type": "integer" },
+        "autoLockResetVersion": { "type": "integer" },
+        "adminKeyHash": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "configFileName",
+        "configContent",
+        "serverUrl",
+        "configVersion",
+        "destinationPath",
+        "deploymentEnabled",
+        "overlayEnabled",
+        "autoDeleteEnabled",
+        "minimumAppVersion",
+        "latestAppVersion",
+        "maintenanceMode",
+        "updatedAt"
+      ]
+    },
+    "LicenseKeyRecord": {
+      "title": "LicenseKeyRecord",
+      "description": "Hashed license key record (/licenseKeys/{keyId}) with device binding and expiration.",
+      "type": "object",
+      "properties": {
+        "keyId": { "type": "string" },
+        "keyHash": { "type": "string" },
+        "maskedKey": { "type": "string" },
+        "status": { "type": "string" },
+        "durationSeconds": { "type": "integer" },
+        "durationLabel": { "type": "string" },
+        "activatedAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string" },
+        "deviceId": { "type": "string" },
+        "deviceLimit": { "type": "integer" },
+        "autoDeleteEnabled": { "type": "boolean" },
+        "revokedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "keyId",
+        "keyHash",
+        "maskedKey",
+        "status",
+        "durationSeconds",
+        "createdAt",
+        "updatedAt",
+        "createdBy",
+        "deviceId",
+        "deviceLimit",
+        "autoDeleteEnabled"
+      ]
+    },
+    "ManagedDeviceStatus": {
+      "title": "ManagedDeviceStatus",
+      "description": "Device telemetry, license status, remote lock, and cleanup record (/devices/{deviceId}).",
+      "type": "object",
+      "properties": {
+        "deviceId": { "type": "string" },
+        "deviceName": { "type": "string" },
+        "deviceModel": { "type": "string" },
+        "appVersion": { "type": "string" },
+        "licenseStatus": { "type": "string" },
+        "licenseId": { "type": "string" },
+        "remainingSeconds": { "type": "integer" },
+        "isLocked": { "type": "boolean" },
+        "deploymentEnabled": { "type": "boolean" },
+        "deploymentStatus": { "type": "string" },
+        "shizukuStatus": { "type": "string" },
+        "configVersion": { "type": "integer" },
+        "isOnline": { "type": "boolean" },
+        "lastSeen": { "type": "string", "format": "date-time" },
+        "cleanupStatus": { "type": "string" },
+        "lastError": { "type": "string" }
+      },
+      "required": [
+        "deviceId",
+        "deviceName",
+        "deviceModel",
+        "appVersion",
+        "licenseStatus",
+        "deploymentStatus",
+        "shizukuStatus",
+        "configVersion",
+        "lastSeen",
+        "cleanupStatus"
+      ]
+    },
+    "DeploymentAuditLog": {
+      "title": "DeploymentAuditLog",
+      "description": "Remote deployment and cleanup log (/deploymentLogs/{logId}).",
+      "type": "object",
+      "properties": {
+        "deviceId": { "type": "string" },
+        "licenseId": { "type": "string" },
+        "operation": { "type": "string" },
+        "destinationPath": { "type": "string" },
+        "fileName": { "type": "string" },
+        "checksum": { "type": "string" },
+        "status": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "errorMessage": { "type": "string" }
+      },
+      "required": [
+        "deviceId",
+        "licenseId",
+        "operation",
+        "destinationPath",
+        "fileName",
+        "checksum",
+        "status",
+        "timestamp"
+      ]
+    }
+  },
+  "firestore": {
+    "/admin_config/{configId}": {
+      "schema": { "$ref": "#/entities/AdminMasterKeyConfig" },
+      "description": "Stores SHA-256 hash of Admin Key (/admin_config/master_key)."
+    },
+    "/app_control/{controlId}": {
+      "schema": { "$ref": "#/entities/AppControlState" },
+      "description": "Singleton global lock state (/app_control/global_state) writable only with verified adminKeyHash."
+    },
+    "/uidRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/UidRequestRecord" },
+      "description": "Persistent user UID requests and Admin review workflow statuses."
+    },
+    "/securityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/SecurityLogRecord" },
+      "description": "Immutable authentication, lockout, and 15-hour security lock logs."
+    },
+    "/device_presence/{deviceId}": {
+      "schema": { "$ref": "#/entities/DevicePresenceTelemetry" },
+      "description": "Real-time online/offline telemetry per device."
+    },
+    "/appConfig/{docId}": {
+      "schema": { "$ref": "#/entities/GlobalAppConfig" },
+      "description": "Global localConfig.json configuration, destinationPath, 15h lock, and user key hash (/appConfig/global)."
+    },
+    "/licenseKeys/{keyId}": {
+      "schema": { "$ref": "#/entities/LicenseKeyRecord" },
+      "description": "License key documents hashed by SHA-256 with activation, expiration, and device binding."
+    },
+    "/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/ManagedDeviceStatus" },
+      "description": "Per-device license, Shizuku, deployment, remote lock, and cleanup status."
+    },
+    "/deploymentLogs/{logId}": {
+      "schema": { "$ref": "#/entities/DeploymentAuditLog" },
+      "description": "Cloud audit logs of license activation, file deployment, verification, and cleanup."
+    }
+  }
+}

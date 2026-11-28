@@ -1,0 +1,769 @@
+package com.example.ui
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.cloud.AdminConfig
+import com.example.cloud.AdminDashboardStats
+import com.example.cloud.AppControlState
+import com.example.cloud.CloudDeploymentLog
+import com.example.cloud.DevicePresenceSummary
+import com.example.cloud.FirebaseDiagnosticsState
+import com.example.cloud.FirebaseKeyVerificationResult
+import com.example.cloud.GlobalAppConfig
+import com.example.cloud.LicenseActivationResult
+import com.example.cloud.LicenseKeyRecord
+import com.example.cloud.ManagedDeviceRecord
+import com.example.cloud.SecurityLogRecord
+import com.example.cloud.UidRequestRecord
+import com.example.cloud.UidRequestStatus
+import com.example.data.AdminNavTab
+import com.example.data.ApexSettings
+import com.example.data.DestinationValidationState
+import com.example.data.EncryptionSecurityStatus
+import com.example.data.InstalledPackageItem
+import com.example.data.MainNavTab
+import com.example.data.ManagedDeploymentRecord
+import com.example.data.OperationHistoryEntity
+import com.example.data.PendingConfirmationPrompt
+import com.example.data.SelectedSourceFile
+import com.example.data.ShizukuConnectionState
+import com.example.data.TerminalLogLine
+import com.example.data.TerminalSessionStatus
+import com.example.domain.ApexFileCoordinator
+import com.example.domain.OverlayDisplayMode
+import com.example.domain.StatusBannerMessage
+import com.example.overlay.ApexOverlayService
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class ApexViewModel(application: Application) : AndroidViewModel(application) {
+
+    val coordinator: ApexFileCoordinator = ApexFileCoordinator.getInstance(application)
+
+    val shizukuState: StateFlow<ShizukuConnectionState> = coordinator.shizukuState
+    val selectedSourceFile: StateFlow<SelectedSourceFile?> = coordinator.selectedSourceFile
+    val destinationPath: StateFlow<String> = coordinator.destinationPath
+    val validationState: StateFlow<DestinationValidationState> = coordinator.validationState
+    val settings: StateFlow<ApexSettings> = coordinator.settings
+    val managedDeployment: StateFlow<ManagedDeploymentRecord?> = coordinator.managedDeployment
+    val isOverlayPermissionGranted: StateFlow<Boolean> = coordinator.isOverlayPermissionGranted
+    val isOverlayServiceRunning: StateFlow<Boolean> = coordinator.isOverlayServiceRunning
+    val overlayDisplayMode: StateFlow<OverlayDisplayMode> = coordinator.overlayDisplayMode
+    val shouldExitApp: StateFlow<Boolean> = coordinator.shouldExitApp
+    val isOverlaySwitchOn: StateFlow<Boolean> = coordinator.isOverlaySwitchOn
+    val isOperationInProgress: StateFlow<Boolean> = coordinator.isOperationInProgress
+    val operationProgressText: StateFlow<String?> = coordinator.operationProgressText
+    val pendingConfirmation: StateFlow<PendingConfirmationPrompt?> = coordinator.pendingConfirmation
+    val statusBanner: StateFlow<StatusBannerMessage?> = coordinator.statusBanner
+
+    val appControlState: StateFlow<AppControlState> = coordinator.appControlState
+    val globalAppConfig: StateFlow<GlobalAppConfig> = coordinator.globalAppConfig
+    val activeLicenseRecord: StateFlow<LicenseKeyRecord?> = coordinator.activeLicenseRecord
+    val remainingLicenseSeconds: StateFlow<Long> = coordinator.remainingLicenseSeconds
+    val isAutoLockExpired: StateFlow<Boolean> = coordinator.isAutoLockExpired
+    val isAutoLockWarning: StateFlow<Boolean> = coordinator.isAutoLockWarning
+    val autoLockRemainingSeconds: StateFlow<Long> = coordinator.autoLockRemainingSeconds
+    val newlyGeneratedPlaintextKeys: StateFlow<List<LicenseKeyRecord>> = coordinator.newlyGeneratedPlaintextKeys
+    val allLicenseKeys: StateFlow<List<LicenseKeyRecord>> = coordinator.allLicenseKeys
+    val allManagedDevices: StateFlow<List<ManagedDeviceRecord>> = coordinator.allManagedDevices
+    val localManagedDevice: StateFlow<ManagedDeviceRecord?> = coordinator.localManagedDevice
+    val cloudDeploymentLogs: StateFlow<StateFlow<List<CloudDeploymentLog>>> =
+        MutableStateFlow(coordinator.cloudDeploymentLogs)
+    val cloudLogs: StateFlow<List<CloudDeploymentLog>> = coordinator.cloudDeploymentLogs
+    val uidRequestsForDevice: StateFlow<List<UidRequestRecord>> = coordinator.uidRequestsForDevice
+    val allUidRequests: StateFlow<List<UidRequestRecord>> = coordinator.allUidRequests
+    val securityLogs: StateFlow<List<SecurityLogRecord>> = coordinator.securityLogs
+    val uidSubmissionMessage: StateFlow<String?> = coordinator.uidSubmissionMessage
+    val userAuthLockoutRemainingSec: StateFlow<Long> = coordinator.userAuthLockoutRemainingSec
+    val adminAuthLockoutRemainingSec: StateFlow<Long> = coordinator.adminAuthLockoutRemainingSec
+    val adminSessionRemainingSec: StateFlow<Long> = coordinator.adminSessionRemainingSec
+    val adminDashboardStats: StateFlow<AdminDashboardStats> = coordinator.adminDashboardStats
+    val cleanupStatus: StateFlow<String> = coordinator.cleanupStatus
+    val cleanupLastError: StateFlow<String?> = coordinator.cleanupLastError
+
+    val isCloudSyncActive: StateFlow<Boolean> = coordinator.isCloudSyncActive
+    val verifiedAdminKey: StateFlow<String?> = coordinator.verifiedAdminKey
+    val shouldShowAdminEntryInUserUi: StateFlow<Boolean> = coordinator.shouldShowAdminEntryInUserUi
+    val canAccessAdminPanel: StateFlow<Boolean> = coordinator.canAccessAdminPanel
+    val isThisDeviceAuthorizedAdmin: StateFlow<Boolean> = coordinator.isThisDeviceAuthorizedAdmin
+    val lastWipedFilesCount: StateFlow<Int> = coordinator.lastWipedFilesCount
+    val devicePresenceSummary: StateFlow<DevicePresenceSummary> = coordinator.devicePresenceSummary
+    val isIntegrityVerified: StateFlow<Boolean> = coordinator.isIntegrityVerified
+    val securityWarningMessage: StateFlow<String?> = coordinator.securityWarningMessage
+    val encryptionSecurityStatus: StateFlow<EncryptionSecurityStatus> = coordinator.encryptionSecurityStatus
+    val firebaseDiagnostics: StateFlow<FirebaseDiagnosticsState> = coordinator.firebaseDiagnosticsState
+
+    val enteredGameUid: StateFlow<String> = coordinator.enteredGameUid
+    val validatedGameUid: StateFlow<String?> = coordinator.validatedGameUid
+    val uidValidationError: StateFlow<String?> = coordinator.uidValidationError
+    val countdownSecondsRemaining: StateFlow<Int?> = coordinator.countdownSecondsRemaining
+    val processingSecondsRemaining: StateFlow<Int?> = coordinator.processingSecondsRemaining
+    val redAlertSecondsRemaining: StateFlow<Int?> = coordinator.redAlertSecondsRemaining
+    val generatedSimulationCode: StateFlow<String?> = coordinator.generatedSimulationCode
+    val terminalSessionStatus: StateFlow<TerminalSessionStatus> = coordinator.terminalSessionStatus
+    val terminalLogLines: StateFlow<List<TerminalLogLine>> = coordinator.terminalLogLines
+
+    val operationHistory: StateFlow<List<OperationHistoryEntity>> =
+        coordinator.operationHistory.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
+    private val _selectedMainTab = MutableStateFlow(MainNavTab.DASHBOARD)
+    val selectedMainTab: StateFlow<MainNavTab> = _selectedMainTab.asStateFlow()
+
+    private val _selectedAdminTab = MutableStateFlow(AdminNavTab.DASHBOARD)
+    val selectedAdminTab: StateFlow<AdminNavTab> = _selectedAdminTab.asStateFlow()
+
+    private val _licenseActivationMessage = MutableStateFlow<String?>(null)
+    val licenseActivationMessage: StateFlow<String?> = _licenseActivationMessage.asStateFlow()
+
+    private val _licenseActivationIsError = MutableStateFlow(false)
+    val licenseActivationIsError: StateFlow<Boolean> = _licenseActivationIsError.asStateFlow()
+
+    private val _installedPackages = MutableStateFlow<List<InstalledPackageItem>>(emptyList())
+    val installedPackages: StateFlow<List<InstalledPackageItem>> = _installedPackages.asStateFlow()
+
+    private val _isPackagePickerVisible = MutableStateFlow(false)
+    val isPackagePickerVisible: StateFlow<Boolean> = _isPackagePickerVisible.asStateFlow()
+
+    private val _isSetupGuideVisible = MutableStateFlow(false)
+    val isSetupGuideVisible: StateFlow<Boolean> = _isSetupGuideVisible.asStateFlow()
+
+    private val _isAdminConsoleVisible = MutableStateFlow(false)
+    val isAdminConsoleVisible: StateFlow<Boolean> = _isAdminConsoleVisible.asStateFlow()
+
+    private val _adminStatusMessage = MutableStateFlow<String?>(null)
+    val adminStatusMessage: StateFlow<String?> = _adminStatusMessage.asStateFlow()
+
+    init {
+        refreshSystemStates()
+        viewModelScope.launch {
+            coordinator.canAccessAdminPanel.collect { canAccess ->
+                if (!canAccess) {
+                    _isAdminConsoleVisible.value = false
+                    coordinator.setAdminConsoleActive(false)
+                }
+            }
+        }
+    }
+
+    fun selectMainTab(tab: MainNavTab) {
+        _selectedMainTab.value = tab
+    }
+
+    fun selectAdminTab(tab: AdminNavTab) {
+        _selectedAdminTab.value = tab
+    }
+
+    fun refreshSystemStates() {
+        coordinator.refreshPermissionsAndShizuku()
+    }
+
+    fun onAppForeground() {
+        coordinator.onAppForeground()
+    }
+
+    fun onAppBackground() {
+        coordinator.onAppBackground()
+    }
+
+    fun activateUserLicenseKey(rawKey: String) {
+        viewModelScope.launch {
+            _licenseActivationMessage.value = "Authenticating..."
+            _licenseActivationIsError.value = false
+            when (val res = coordinator.activateUserLicenseKey(rawKey)) {
+                is LicenseActivationResult.Activated -> {
+                    _licenseActivationMessage.value = "ACCESS KEY AUTHENTICATED"
+                    _licenseActivationIsError.value = false
+                }
+                is LicenseActivationResult.InvalidOrNotFound -> {
+                    _licenseActivationMessage.value = "INVALID ACCESS KEY"
+                    _licenseActivationIsError.value = true
+                }
+                is LicenseActivationResult.Revoked -> {
+                    _licenseActivationMessage.value = "DEVICE ACCESS REVOKED BY ADMIN"
+                    _licenseActivationIsError.value = true
+                }
+                is LicenseActivationResult.Error -> {
+                    val msg = res.message.trim()
+                    _licenseActivationMessage.value = if (msg.contains("LOCKED", ignoreCase = true)) {
+                        msg
+                    } else {
+                        "CONNECTION ERROR – TRY AGAIN"
+                    }
+                    _licenseActivationIsError.value = true
+                }
+                else -> {
+                    _licenseActivationMessage.value = "INVALID ACCESS KEY"
+                    _licenseActivationIsError.value = true
+                }
+            }
+        }
+    }
+
+    fun switchOrEnterNewLicenseKey() {
+        _licenseActivationMessage.value = null
+        _licenseActivationIsError.value = false
+        coordinator.clearActiveLicenseForSwitchKey()
+    }
+
+    fun logoutUserLicenseSession() {
+        _licenseActivationMessage.value = "Logged out of license session."
+        _licenseActivationIsError.value = false
+        coordinator.logoutCurrentLicenseSession()
+    }
+
+    fun removeFileAndExitOnExpiredScreen() {
+        viewModelScope.launch {
+            val cleaned = coordinator.executeExpiredLicenseCleanup(triggeredAutomatically = false)
+            if (cleaned) {
+                coordinator.requestStopOverlayAndExitApp()
+            }
+        }
+    }
+
+    fun retryExpiredCleanupOnly() {
+        viewModelScope.launch {
+            coordinator.executeExpiredLicenseCleanup(triggeredAutomatically = false)
+        }
+    }
+
+    fun regenerateLocalConfigNow() {
+        viewModelScope.launch {
+            coordinator.generateOrRefreshLocalConfigJson(
+                config = coordinator.globalAppConfig.value,
+                recordLog = true
+            )
+        }
+    }
+
+    fun verifyAdminKeyFromFirebase(enteredKey: String) {
+        viewModelScope.launch {
+            _adminStatusMessage.value = "Verifying Admin Key from Firebase..."
+            when (val res = coordinator.verifyAdminKeyFromFirebase(enteredKey)) {
+                is FirebaseKeyVerificationResult.Verified -> {
+                    _adminStatusMessage.value =
+                        "VERIFIED: APEX CONTROL CENTER unlocked & bound to this device."
+                }
+                is FirebaseKeyVerificationResult.DeviceAlreadyBound -> {
+                    _isAdminConsoleVisible.value = false
+                    _adminStatusMessage.value =
+                        "ACCESS DENIED: Admin Panel is permanently bound to the owner device."
+                }
+                is FirebaseKeyVerificationResult.InvalidKey -> {
+                    _adminStatusMessage.value =
+                        "ACCESS DENIED: Invalid Admin Key. Only the Firebase-authorized owner key is accepted."
+                }
+                is FirebaseKeyVerificationResult.Error -> {
+                    _adminStatusMessage.value = "FIREBASE ERROR: ${res.message}"
+                }
+            }
+        }
+    }
+
+    fun generateAdminLicenseKeys(
+        count: Int,
+        durationSeconds: Long,
+        durationLabel: String,
+        licenseName: String = "",
+        deviceLimit: Int,
+        autoDeleteEnabled: Boolean
+    ) {
+        viewModelScope.launch {
+            _adminStatusMessage.value = "Generating $count key(s) ($durationLabel) in Firebase..."
+            val res = coordinator.generateAdminLicenseKeys(
+                count = count,
+                durationSeconds = durationSeconds,
+                durationLabel = durationLabel,
+                licenseName = licenseName,
+                deviceLimit = deviceLimit,
+                autoDeleteEnabled = autoDeleteEnabled
+            )
+            if (res.isSuccess) {
+                val list = res.getOrNull().orEmpty()
+                val firstPlain = list.firstOrNull()?.plaintextKeyIfKnown ?: ""
+                val nameTag = if (licenseName.isNotBlank()) " [${licenseName.trim()}]" else ""
+                _adminStatusMessage.value =
+                    "GENERATED ${list.size} KEY(S)$nameTag: $firstPlain (${durationLabel}) saved to Firebase."
+            } else {
+                _adminStatusMessage.value =
+                    "KEY GENERATION ERROR: ${res.exceptionOrNull()?.message ?: "Failed"}"
+            }
+        }
+    }
+
+    fun revokeAdminLicenseKey(keyId: String) {
+        viewModelScope.launch {
+            _adminStatusMessage.value = "Revoking key & generating new replacement key in Firebase..."
+            val newKey = coordinator.revokeAdminLicenseKey(keyId)
+            _adminStatusMessage.value = if (newKey != null && newKey.plaintextKeyIfKnown.isNotBlank()) {
+                "KEY REVOKED & CHANGED IN FIREBASE! New Key: ${newKey.plaintextKeyIfKnown}"
+            } else {
+                "License key revoked in Firebase."
+            }
+        }
+    }
+
+    fun setAdminLicenseKeyDisabled(keyId: String, disabled: Boolean) {
+        viewModelScope.launch {
+            coordinator.setAdminLicenseKeyDisabled(keyId, disabled)
+            _adminStatusMessage.value =
+                if (disabled) "License key disabled." else "License key enabled."
+        }
+    }
+
+    fun updateAdminLicenseDeviceLimit(keyId: String, deviceLimit: Int) {
+        viewModelScope.launch {
+            coordinator.updateAdminLicenseDeviceLimit(keyId, deviceLimit)
+            _adminStatusMessage.value = "License device limit updated to $deviceLimit device(s)."
+        }
+    }
+
+    fun deleteAdminLicenseKeyPermanently(keyId: String, maskedKey: String) {
+        viewModelScope.launch {
+            val ok = coordinator.deleteAdminLicenseKeyPermanently(keyId, maskedKey)
+            _adminStatusMessage.value = if (ok) {
+                "License $maskedKey permanently deleted and audit logged."
+            } else {
+                "Failed to delete license $maskedKey."
+            }
+        }
+    }
+
+    fun deleteMultipleAdminLicenseKeysPermanently(
+        keys: List<LicenseKeyRecord>,
+        onCompleted: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val count = coordinator.deleteMultipleAdminLicenseKeysPermanently(keys)
+            _adminStatusMessage.value =
+                "Permanently deleted $count selected license key(s) from database."
+            onCompleted()
+        }
+    }
+
+    fun deleteExpiredAdminLicenseKeysPermanently() {
+        viewModelScope.launch {
+            val count = coordinator.deleteExpiredAdminLicenseKeysPermanently()
+            _adminStatusMessage.value =
+                "Permanently deleted $count expired license key(s)."
+        }
+    }
+
+    fun deleteRevokedAdminLicenseKeysPermanently() {
+        viewModelScope.launch {
+            val count = coordinator.deleteRevokedAdminLicenseKeysPermanently()
+            _adminStatusMessage.value =
+                "Permanently deleted $count revoked license key(s)."
+        }
+    }
+
+    fun extendAdminLicenseKey(keyId: String, extraSeconds: Long) {
+        viewModelScope.launch {
+            coordinator.extendAdminLicenseKey(keyId, extraSeconds)
+            _adminStatusMessage.value = "License duration extended in Firebase."
+        }
+    }
+
+    fun reactivateAdminLicenseKey(keyId: String) {
+        viewModelScope.launch {
+            coordinator.reactivateAdminLicenseKey(keyId)
+            _adminStatusMessage.value = "License key reactivated in Firebase."
+        }
+    }
+
+    fun unbindAdminLicenseKey(keyId: String) {
+        viewModelScope.launch {
+            coordinator.unbindAdminLicenseKey(keyId)
+            _adminStatusMessage.value = "All device bindings reset for license key."
+        }
+    }
+
+    fun removeAdminDeviceBinding(deviceId: String, licenseId: String = "") {
+        viewModelScope.launch {
+            coordinator.removeAdminDeviceBinding(deviceId, licenseId)
+            _adminStatusMessage.value = "Device binding removed for ${deviceId.take(12)}."
+        }
+    }
+
+    fun refreshFirebaseConnectionStatus() {
+        viewModelScope.launch {
+            coordinator.onAppForeground()
+            coordinator.refreshPermissionsAndShizuku()
+            _adminStatusMessage.value = "Firebase connection & telemetry synchronized."
+        }
+    }
+
+    fun saveAdminGlobalAppConfig(
+        serverUrl: String,
+        configContent: String,
+        destinationPath: String,
+        configVersion: Long,
+        deploymentEnabled: Boolean,
+        overlayEnabled: Boolean,
+        autoDeleteEnabled: Boolean,
+        minimumAppVersion: Int,
+        latestAppVersion: Int,
+        updateDescription: String,
+        maintenanceMode: Boolean,
+        updateLink: String = ""
+    ) {
+        viewModelScope.launch {
+            _adminStatusMessage.value = "Saving configuration & update link to Firebase..."
+            val res = coordinator.saveAdminGlobalAppConfig(
+                serverUrl = serverUrl,
+                configContent = configContent,
+                destinationPath = destinationPath,
+                configVersion = configVersion,
+                deploymentEnabled = deploymentEnabled,
+                overlayEnabled = overlayEnabled,
+                autoDeleteEnabled = autoDeleteEnabled,
+                minimumAppVersion = minimumAppVersion,
+                latestAppVersion = latestAppVersion,
+                updateDescription = updateDescription,
+                maintenanceMode = maintenanceMode,
+                updateLink = updateLink
+            )
+            if (res.isSuccess) {
+                _adminStatusMessage.value =
+                    "SAVED: Configuration v$configVersion & Destination Path synchronized across all devices."
+            } else {
+                _adminStatusMessage.value =
+                    "ERROR: ${res.exceptionOrNull()?.message ?: "Failed to save global config"}"
+            }
+        }
+    }
+
+    fun updateAdminDestinationPath(newPath: String, exactFilePathMode: Boolean = false) {
+        viewModelScope.launch {
+            _adminStatusMessage.value = "Syncing target file path to Firebase..."
+            val res = coordinator.updateAdminDestinationPath(
+                newPath = newPath,
+                exactFilePathMode = exactFilePathMode
+            )
+            _adminStatusMessage.value = if (res.isSuccess) {
+                "FILE PATH UPDATED IN FIREBASE: ${res.getOrNull()} — all users will deploy to this path."
+            } else {
+                "PATH UPDATE ERROR: ${res.exceptionOrNull()?.message ?: "Failed to update file path"}"
+            }
+        }
+    }
+
+    fun configureAdminAutoLock(enabled: Boolean, durationHours: Int = AdminConfig.DEFAULT_AUTO_LOCK_DURATION_HOURS) {
+        viewModelScope.launch {
+            _adminStatusMessage.value = if (enabled) {
+                "Setting $durationHours-hour auto-lock timer in Firebase..."
+            } else {
+                "Disabling $durationHours-hour auto-lock & unlocking app in Firebase..."
+            }
+            val res = coordinator.configureAdminAutoLock(enabled, durationHours)
+            _adminStatusMessage.value = if (res.isSuccess) {
+                if (enabled) {
+                    "AUTO-LOCK TIMER STARTED: App will lock automatically after $durationHours hours on all phones."
+                } else {
+                    "AUTO-LOCK DISABLED: App is unlocked across all devices."
+                }
+            } else {
+                "AUTO-LOCK ERROR: ${res.exceptionOrNull()?.message ?: "Failed to update auto-lock setting"}"
+            }
+        }
+    }
+
+    fun setAdminDeviceRemoteLock(deviceId: String, locked: Boolean) {
+        viewModelScope.launch {
+            coordinator.setAdminDeviceRemoteLock(deviceId, locked)
+            _adminStatusMessage.value =
+                if (locked) "Device ${deviceId.take(12)} remotely LOCKED."
+                else "Device ${deviceId.take(12)} UNLOCKED."
+        }
+    }
+
+    fun setAdminDeviceDeploymentAllowed(deviceId: String, enabled: Boolean) {
+        viewModelScope.launch {
+            coordinator.setAdminDeviceDeploymentAllowed(deviceId, enabled)
+            _adminStatusMessage.value =
+                if (enabled) "Deployment enabled for ${deviceId.take(12)}."
+                else "Deployment disabled for ${deviceId.take(12)}."
+        }
+    }
+
+    fun lockAdminPanelSession() {
+        _isAdminConsoleVisible.value = false
+        coordinator.lockAdminPanelSession()
+    }
+
+    fun triggerAdminGlobalWipe(
+        lockTitle: String,
+        lockMessage: String,
+        telegramUrl: String,
+        telegramButtonText: String
+    ) {
+        viewModelScope.launch {
+            _adminStatusMessage.value = "Verifying Key in Firebase & Sending Global Wipe command..."
+            val res = coordinator.triggerAdminGlobalWipe(
+                lockTitle = lockTitle,
+                lockMessage = lockMessage,
+                telegramUrl = telegramUrl,
+                telegramButtonText = telegramButtonText
+            )
+            if (res.isSuccess) {
+                _adminStatusMessage.value =
+                    "SUCCESS: Global wipe & lock activated across all connected devices."
+            } else {
+                _adminStatusMessage.value =
+                    "ERROR: ${res.exceptionOrNull()?.message ?: "Failed to trigger remote wipe."}"
+            }
+        }
+    }
+
+    fun triggerAdminUnlockApp(
+        telegramUrl: String,
+        lockTitle: String,
+        lockMessage: String,
+        telegramButtonText: String
+    ) {
+        viewModelScope.launch {
+            _adminStatusMessage.value = "Verifying Key in Firebase & Unlocking app..."
+            val res = coordinator.triggerAdminUnlockApp(
+                telegramUrl = telegramUrl,
+                lockTitle = lockTitle,
+                lockMessage = lockMessage,
+                telegramButtonText = telegramButtonText
+            )
+            if (res.isSuccess) {
+                _adminStatusMessage.value = "SUCCESS: App unlocked and restored for all users."
+            } else {
+                _adminStatusMessage.value =
+                    "ERROR: ${res.exceptionOrNull()?.message ?: "Failed to unlock app."}"
+            }
+        }
+    }
+
+    fun setAdminConsoleVisible(visible: Boolean) {
+        if (visible && !coordinator.canAccessAdminPanel.value) {
+            _isAdminConsoleVisible.value = false
+            coordinator.setAdminConsoleActive(false)
+            return
+        }
+        _isAdminConsoleVisible.value = visible
+        coordinator.setAdminConsoleActive(visible)
+    }
+
+    fun onFilePicked(uri: Uri?) {
+        if (uri != null) {
+            coordinator.onFileSelectedFromSaf(uri)
+        }
+    }
+
+    fun onDestinationPathChanged(newPath: String) {
+        coordinator.updateDestinationPath(newPath)
+    }
+
+    fun validateDestinationPath() {
+        coordinator.triggerValidateDestinationFromUi()
+    }
+
+    fun connectShizuku() {
+        coordinator.connectShizuku()
+    }
+
+    fun openShizukuApp(): Boolean {
+        return coordinator.shizukuController.openShizukuManagerApp()
+    }
+
+    fun setConfigFileNow() {
+        coordinator.setConfigFileNow()
+    }
+
+    fun pasteConfigFileNow() {
+        coordinator.copyNowFromDashboard()
+    }
+
+    fun deleteConfigFileNow() {
+        coordinator.stopServiceFromUserPanel()
+        coordinator.deleteDestinationFileNow()
+    }
+
+    fun copyNow() {
+        coordinator.copyNowFromDashboard()
+    }
+
+    fun onStartButtonClicked(onNeedsOverlayPermission: () -> Unit) {
+        coordinator.startAuthorizedServiceAndOpenOverlay(onNeedsOverlayPermission)
+    }
+
+    fun onStopButtonClicked(confirmFirst: Boolean = false) {
+        coordinator.stopServiceFromUserPanel(confirmFirst = confirmFirst)
+    }
+
+    fun updateGameUidInput(raw: String) {
+        coordinator.updateGameUidInput(raw)
+    }
+
+    fun submitGameUid(rawUid: String = coordinator.enteredGameUid.value) {
+        coordinator.submitGameUid(rawUid)
+    }
+
+    fun clearTerminalLogs() {
+        coordinator.clearTerminalLogs()
+    }
+
+    fun setOverlaySwitchFromDashboard(turnOn: Boolean) {
+        coordinator.setOverlaySwitch(turnOn = turnOn, triggeredFromOverlay = false)
+    }
+
+    fun toggleFloatingOverlayWindow(enable: Boolean) {
+        val context = getApplication<Application>()
+        if (enable) {
+            if (coordinator.canDrawOverlays()) {
+                coordinator.setOverlayDisplayMode(OverlayDisplayMode.EXPANDED)
+                ApexOverlayService.startOverlay(context)
+            }
+        } else {
+            ApexOverlayService.stopOverlay(context)
+        }
+    }
+
+    fun setOverlayDisplayMode(mode: OverlayDisplayMode) {
+        coordinator.setOverlayDisplayMode(mode)
+    }
+
+    fun clearExitAppSignal() {
+        coordinator.clearExitAppSignal()
+    }
+
+    fun updateSettings(transform: (ApexSettings) -> ApexSettings) {
+        coordinator.updateSettings(transform)
+    }
+
+    fun confirmPendingDialog() {
+        coordinator.confirmPendingAction()
+    }
+
+    fun cancelPendingDialog() {
+        coordinator.cancelPendingAction()
+    }
+
+    fun requestManualDeleteManagedCopy() {
+        coordinator.requestManualDeleteOfManagedFile()
+    }
+
+    fun clearOperationHistory() {
+        coordinator.clearHistoryLog()
+    }
+
+    fun openPackagePicker() {
+        _isPackagePickerVisible.value = true
+        viewModelScope.launch {
+            _installedPackages.value = coordinator.loadInstalledPackages()
+        }
+    }
+
+    fun closePackagePicker() {
+        _isPackagePickerVisible.value = false
+    }
+
+    fun selectPackagePath(path: String) {
+        coordinator.updateDestinationPath(path)
+        _isPackagePickerVisible.value = false
+        coordinator.triggerValidateDestinationFromUi()
+    }
+
+    fun setSetupGuideVisible(visible: Boolean) {
+        _isSetupGuideVisible.value = visible
+    }
+
+    fun runFirebaseDiagnostics() {
+        coordinator.runFirebaseDiagnostics()
+    }
+
+    fun refreshAuthToken() {
+        viewModelScope.launch {
+            coordinator.remoteControlRepository?.refreshAuthToken()
+            coordinator.runFirebaseDiagnostics()
+        }
+    }
+
+    fun signOutAuth() {
+        coordinator.remoteControlRepository?.signOutAuth()
+        coordinator.runFirebaseDiagnostics()
+    }
+
+    fun setRemoteAppLock(isLocked: Boolean, message: String = "App is locked by Administrator.") {
+        viewModelScope.launch {
+            val ok = coordinator.setRemoteAppLock(isLocked, message)
+            _adminStatusMessage.value = if (ok) {
+                if (isLocked) "Application locked remotely." else "Application unlocked remotely."
+            } else {
+                "Failed to update application lock state in Firebase."
+            }
+        }
+    }
+
+    fun updateCommonAccessKey(newKey: String) {
+        viewModelScope.launch {
+            val ok = coordinator.updateCommonAccessKey(newKey)
+            _adminStatusMessage.value = if (ok) {
+                "Common access key updated successfully."
+            } else {
+                "Failed to update common access key."
+            }
+        }
+    }
+
+    fun setDeviceLockStatus(deviceId: String, isLocked: Boolean) {
+        viewModelScope.launch {
+            val ok = coordinator.setDeviceLockStatus(deviceId, isLocked)
+            _adminStatusMessage.value = if (ok) {
+                if (isLocked) "Device access revoked." else "Device access authorized."
+            } else {
+                "Failed to update device status."
+            }
+        }
+    }
+
+    fun refreshFirebaseUsageStats() {
+        coordinator.refreshFirebaseUsageStats()
+    }
+
+    fun refreshManagedDevicesList() {
+        coordinator.refreshManagedDevicesList()
+    }
+
+    fun updateAdminUidRequestStatus(
+        requestId: String,
+        status: UidRequestStatus,
+        note: String = ""
+    ) {
+        viewModelScope.launch {
+            _adminStatusMessage.value = "Updating UID request ${requestId.take(10)} to ${status.label}..."
+            val res = coordinator.updateAdminUidRequestStatus(requestId, status, note)
+            _adminStatusMessage.value = if (res.isSuccess) {
+                "UID Request updated to ${status.label}."
+            } else {
+                "UID UPDATE ERROR: ${res.exceptionOrNull()?.message ?: "Failed to update UID request"}"
+            }
+        }
+    }
+
+    fun reactivate15HourSession() {
+        viewModelScope.launch {
+            _adminStatusMessage.value = "Reactivating 15-hour security lock window in Firebase..."
+            val res = coordinator.reactivate15HourSession()
+            _adminStatusMessage.value = if (res.isSuccess) {
+                "15-HOUR SESSION REACTIVATED: App unlocked and 15h countdown reset across all devices."
+            } else {
+                "REACTIVATION ERROR: ${res.exceptionOrNull()?.message ?: "Failed to reactivate 15h session"}"
+            }
+        }
+    }
+}
+
