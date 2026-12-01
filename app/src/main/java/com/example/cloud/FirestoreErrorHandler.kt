@@ -4,6 +4,9 @@ import android.util.Log
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -17,9 +20,9 @@ enum class OperationType {
 }
 
 /**
- * Global coordinator for tracking Firestore quota exhaustion and rate limiting.
- * When daily quota limits are exceeded on the free Spark plan, non-critical background
- * operations and presence sync back off gracefully.
+ * Global coordinator for tracking Firestore quota exhaustion, billing/upgrade blocks, and outages.
+ * When daily quota limits or Spark-plan blocks occur, operations back off and notify the coordinator
+ * so GitHub remote config can take over and lock/control the app seamlessly.
  */
 object FirestoreQuotaManager {
     @Volatile
@@ -30,9 +33,28 @@ object FirestoreQuotaManager {
     var quotaExhaustedTimestamp: Long = 0L
         private set
 
-    fun markQuotaExhausted() {
+    private val _isFirebaseUnavailableFlow = MutableStateFlow(false)
+    val isFirebaseUnavailableFlow: StateFlow<Boolean> = _isFirebaseUnavailableFlow.asStateFlow()
+
+    private val _lastFailureReasonFlow = MutableStateFlow<String?>(null)
+    val lastFailureReasonFlow: StateFlow<String?> = _lastFailureReasonFlow.asStateFlow()
+
+    fun markQuotaExhausted(reason: String = "Firebase quota exhausted or upgrade required") {
         isQuotaExhausted = true
         quotaExhaustedTimestamp = System.currentTimeMillis()
+        _lastFailureReasonFlow.value = reason
+        _isFirebaseUnavailableFlow.value = true
+    }
+
+    fun markFirebaseUnavailable(reason: String = "Firebase service is unresponsive") {
+        _lastFailureReasonFlow.value = reason
+        _isFirebaseUnavailableFlow.value = true
+    }
+
+    fun markFirebaseHealthy() {
+        isQuotaExhausted = false
+        _lastFailureReasonFlow.value = null
+        _isFirebaseUnavailableFlow.value = false
     }
 
     fun shouldThrottleOperation(): Boolean {
@@ -44,15 +66,33 @@ object FirestoreQuotaManager {
         }
         return true
     }
+
+    fun isQuotaOrBillingOrOutageError(error: Throwable): Boolean {
+        val msg = error.message.orEmpty()
+        if (msg.contains("RESOURCE_EXHAUSTED", ignoreCase = true) ||
+            msg.contains("Quota exceeded", ignoreCase = true) ||
+            msg.contains("billing", ignoreCase = true) ||
+            msg.contains("upgrade", ignoreCase = true) ||
+            msg.contains("disabled", ignoreCase = true) ||
+            msg.contains("UNAVAILABLE", ignoreCase = true) ||
+            msg.contains("DEADLINE_EXCEEDED", ignoreCase = true)
+        ) {
+            return true
+        }
+        if (error is FirebaseFirestoreException) {
+            return error.code == FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED ||
+                error.code == FirebaseFirestoreException.Code.UNAVAILABLE ||
+                error.code == FirebaseFirestoreException.Code.DEADLINE_EXCEEDED ||
+                error.code == FirebaseFirestoreException.Code.FAILED_PRECONDITION
+        }
+        return false
+    }
 }
 
 /**
  * Safely logs Firestore operations and diagnostic information without throwing exceptions.
- * Permission denied errors ("Missing or insufficient permissions") are logged to
- * Log.e("FirestoreError") with structured JSON for security rule diagnostics.
- *
- * Quota exhaustion (RESOURCE_EXHAUSTED) and network disconnects are handled gracefully
- * as warnings without causing fatal crash reports or corrupting UI state.
+ * Quota exhaustion (RESOURCE_EXHAUSTED), billing blocks, and network disconnects are tracked
+ * in FirestoreQuotaManager so GitHub failover can immediately activate.
  */
 fun handleFirestoreError(
     error: Throwable,
@@ -60,30 +100,34 @@ fun handleFirestoreError(
     path: String?
 ) {
     try {
-        val isQuotaError = error.message?.contains("RESOURCE_EXHAUSTED", ignoreCase = true) == true ||
-            error.message?.contains("Quota exceeded", ignoreCase = true) == true ||
+        val msg = error.message.orEmpty()
+        val isQuotaOrBillingError = msg.contains("RESOURCE_EXHAUSTED", ignoreCase = true) ||
+            msg.contains("Quota exceeded", ignoreCase = true) ||
+            msg.contains("billing", ignoreCase = true) ||
+            msg.contains("upgrade", ignoreCase = true) ||
             (error is FirebaseFirestoreException && error.code == FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED)
 
-        if (isQuotaError) {
-            FirestoreQuotaManager.markQuotaExhausted()
+        if (isQuotaOrBillingError) {
+            FirestoreQuotaManager.markQuotaExhausted(msg.ifBlank { "RESOURCE_EXHAUSTED" })
             Log.w(
                 "FirestoreQuota",
-                "Firestore quota limit reached for operation=${operationType.name.lowercase()} path=$path: ${error.message}"
+                "Firestore quota/billing limit reached for operation=${operationType.name.lowercase()} path=$path: $msg"
             )
             return
         }
 
-        val isNetworkOrUnavailable = error.message?.contains("UNAVAILABLE", ignoreCase = true) == true ||
-            error.message?.contains("DEADLINE_EXCEEDED", ignoreCase = true) == true ||
+        val isNetworkOrUnavailable = msg.contains("UNAVAILABLE", ignoreCase = true) ||
+            msg.contains("DEADLINE_EXCEEDED", ignoreCase = true) ||
             (error is FirebaseFirestoreException && (
                 error.code == FirebaseFirestoreException.Code.UNAVAILABLE ||
                 error.code == FirebaseFirestoreException.Code.DEADLINE_EXCEEDED
             ))
 
         if (isNetworkOrUnavailable) {
+            FirestoreQuotaManager.markFirebaseUnavailable(msg.ifBlank { "UNAVAILABLE" })
             Log.w(
                 "FirestoreNetwork",
-                "Firestore offline or network unavailable for operation=${operationType.name.lowercase()} path=$path: ${error.message}"
+                "Firestore offline or network unavailable for operation=${operationType.name.lowercase()} path=$path: $msg"
             )
             return
         }

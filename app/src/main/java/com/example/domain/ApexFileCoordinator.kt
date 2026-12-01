@@ -26,6 +26,7 @@ import com.example.cloud.DevicePresenceRecord
 import com.example.cloud.DevicePresenceSummary
 import com.example.cloud.FirebaseDiagnosticsState
 import com.example.cloud.FirebaseKeyVerificationResult
+import com.example.cloud.FirestoreQuotaManager
 import com.example.cloud.GlobalAppConfig
 import com.example.cloud.LicenseActivationResult
 import com.example.cloud.LicenseKeyRecord
@@ -233,6 +234,14 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
     private val _isCloudSyncActive = MutableStateFlow(false)
     val isCloudSyncActive: StateFlow<Boolean> = _isCloudSyncActive.asStateFlow()
 
+    private val _isFirebaseHealthy = MutableStateFlow(!FirestoreQuotaManager.isQuotaExhausted)
+    val isFirebaseHealthy: StateFlow<Boolean> = _isFirebaseHealthy.asStateFlow()
+
+    private val _firebaseFailoverNotice = MutableStateFlow<String?>(
+        FirestoreQuotaManager.lastFailureReasonFlow.value
+    )
+    val firebaseFailoverNotice: StateFlow<String?> = _firebaseFailoverNotice.asStateFlow()
+
     private val _adminClaimState = MutableStateFlow(
         AdminClaimState(
             isKeyConfigured = repository.isCachedAdminKeyConfigured(),
@@ -409,11 +418,30 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
         verifyAppSecurityIntegrity()
         applyAdminClaimState(_adminClaimState.value)
         scope.launch {
+            FirestoreQuotaManager.isFirebaseUnavailableFlow.collect { unavailable ->
+                if (unavailable) {
+                    onFirebaseUnavailableDetected(
+                        FirestoreQuotaManager.lastFailureReasonFlow.value ?: "Firebase quota or connection error"
+                    )
+                } else {
+                    _isFirebaseHealthy.value = true
+                    _firebaseFailoverNotice.value = null
+                }
+            }
+        }
+        scope.launch {
             generateOrRefreshLocalConfigJson(
                 config = _globalAppConfig.value,
                 recordLog = false
             )
-            syncPerDevice90HourTrialStamp()
+            val skipFirebaseTrialSync = _globalAppConfig.value.preferGitHubOverFirebase &&
+                _globalAppConfig.value.githubServerUrl.isNotBlank()
+            if (!skipFirebaseTrialSync && !FirestoreQuotaManager.shouldThrottleOperation()) {
+                syncPerDevice90HourTrialStamp()
+            } else {
+                repository.getOrInitDeviceFirstLaunchMillis(installedAppVersionCode, trustedNowMillis())
+                evaluateAutoLockState()
+            }
         }
         startRealtimeCloudListener()
         startLicenseCountdownTicker()
@@ -434,6 +462,7 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
             localFirstLaunch
         }
         val shouldWriteOnce = !repository.isTrialStampSyncedToFirebase(versionCode) &&
+            !FirestoreQuotaManager.shouldThrottleOperation() &&
             (remoteStamp == null || versionCode > remoteStamp.versionCode)
         if (shouldWriteOnce) {
             repo.saveHardwareDeviceTrialStamp(
@@ -441,7 +470,9 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                 versionCode = versionCode,
                 firstLaunchAtMillis = effectiveFirstLaunch
             )
-            repository.markTrialStampSyncedToFirebase(versionCode)
+            if (!FirestoreQuotaManager.isQuotaExhausted) {
+                repository.markTrialStampSyncedToFirebase(versionCode)
+            }
         }
         evaluateAutoLockState()
     }
@@ -553,10 +584,98 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
         }
     }
 
+    fun isDeviceLockedByGitHub(config: GlobalAppConfig = _globalAppConfig.value): Boolean {
+        if (config.lockedDeviceIds.isEmpty()) return false
+        return config.lockedDeviceIds.any { lockedId ->
+            lockedId.equals(localDeviceId, ignoreCase = true) ||
+                lockedId.equals(hardwareDeviceFingerprint, ignoreCase = true)
+        }
+    }
+
+    fun isFirebaseOutageLockActive(config: GlobalAppConfig = _globalAppConfig.value): Boolean {
+        return config.lockWhenFirebaseDown && !_isFirebaseHealthy.value
+    }
+
+    fun isCurrentActiveKeyRevokedByGitHub(config: GlobalAppConfig = _globalAppConfig.value): Boolean {
+        val activeHash = _activeLicenseRecord.value?.keyHash?.trim().orEmpty()
+        if (activeHash.isEmpty() || config.revokedKeyHashes.isEmpty()) return false
+        return config.revokedKeyHashes.any { it.equals(activeHash, ignoreCase = true) }
+    }
+
+    fun simulateOrReportFirebaseFailure(reason: String) {
+        FirestoreQuotaManager.markQuotaExhausted(reason)
+        onFirebaseUnavailableDetected(reason)
+    }
+
+    fun resetFirebaseHealthForTest() {
+        FirestoreQuotaManager.markFirebaseHealthy()
+        _isFirebaseHealthy.value = true
+        _firebaseFailoverNotice.value = null
+    }
+
+    private fun enforceGitHubOrOutageLocks() {
+        val cfg = _globalAppConfig.value
+        val lockedNow = _isAutoLockExpired.value ||
+            _appControlState.value.isWipedAndLocked ||
+            cfg.isAppLocked ||
+            cfg.maintenanceMode ||
+            isDeviceLockedByGitHub(cfg) ||
+            isFirebaseOutageLockActive(cfg) ||
+            isUpdateRequired(cfg)
+        if (lockedNow) {
+            try {
+                ApexOverlayService.stopOverlay(appContext)
+            } catch (_: Throwable) {
+            }
+            _isOverlayServiceRunning.value = false
+            _isOverlaySwitchOn.value = false
+            stopLoginSong()
+        }
+        if (isCurrentActiveKeyRevokedByGitHub(cfg)) {
+            _statusBanner.value = StatusBannerMessage(
+                title = "ACCESS KEY REVOKED",
+                detail = "This access key was revoked in GitHub remote configuration.",
+                isError = true
+            )
+            logoutCurrentLicenseSession()
+        }
+    }
+
+    private fun onFirebaseUnavailableDetected(reason: String) {
+        _isFirebaseHealthy.value = false
+        _isCloudSyncActive.value = false
+        _firebaseFailoverNotice.value = reason.ifBlank { "Firebase unresponsive — GitHub failover active" }
+        val cfg = _globalAppConfig.value
+        if (cfg.githubServerUrl.isNotBlank()) {
+            _githubSyncStatus.value = "GITHUB FAILOVER ACTIVE"
+            scope.launch { syncFromGitHubServer() }
+        } else if (cfg.lockWhenFirebaseDown) {
+            _githubSyncStatus.value = "FIREBASE DOWN (LOCKED)"
+        }
+        if (cfg.lockWhenFirebaseDown) {
+            _statusBanner.value = StatusBannerMessage(
+                title = AdminConfig.FIREBASE_OUTAGE_LOCK_TITLE,
+                detail = AdminConfig.FIREBASE_OUTAGE_LOCK_MESSAGE,
+                isError = true
+            )
+        }
+        enforceGitHubOrOutageLocks()
+    }
+
+    private fun handleFirestoreListenerFailure(err: Throwable) {
+        if (FirestoreQuotaManager.isQuotaOrBillingOrOutageError(err)) {
+            FirestoreQuotaManager.markQuotaExhausted(err.message ?: "Firebase quota/outage")
+        }
+        onFirebaseUnavailableDetected(err.message ?: "Firebase listener disconnected")
+    }
+
     fun isLicenseCurrentlyActive(): Boolean {
+        val cfg = _globalAppConfig.value
         if (_isAutoLockExpired.value) return false
-        if (_globalAppConfig.value.isAppLocked || _globalAppConfig.value.maintenanceMode) return false
+        if (cfg.isAppLocked || cfg.maintenanceMode) return false
+        if (isFirebaseOutageLockActive(cfg) || isDeviceLockedByGitHub(cfg) || isUpdateRequired(cfg)) return false
         if (_localManagedDevice.value?.isLocked == true) return false
+        if (isCurrentActiveKeyRevokedByGitHub(cfg)) return false
         val rec = _activeLicenseRecord.value
         if (rec != null) {
             val st = rec.status.uppercase(java.util.Locale.US)
@@ -570,8 +689,11 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
     }
 
     fun isLicenseExpiredOrRevoked(): Boolean {
-        if (_globalAppConfig.value.isAppLocked || _globalAppConfig.value.maintenanceMode) return true
+        val cfg = _globalAppConfig.value
+        if (cfg.isAppLocked || cfg.maintenanceMode) return true
+        if (isFirebaseOutageLockActive(cfg) || isDeviceLockedByGitHub(cfg) || isUpdateRequired(cfg)) return true
         if (_localManagedDevice.value?.isLocked == true) return true
+        if (isCurrentActiveKeyRevokedByGitHub(cfg)) return true
         val rec = _activeLicenseRecord.value
         if (rec != null) {
             val st = rec.status.uppercase(java.util.Locale.US)
@@ -585,7 +707,7 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
     }
 
     fun isDeviceRemotelyLocked(): Boolean {
-        return _localManagedDevice.value?.isLocked == true
+        return _localManagedDevice.value?.isLocked == true || isDeviceLockedByGitHub()
     }
 
     fun isUpdateRequired(config: GlobalAppConfig = _globalAppConfig.value): Boolean {
@@ -808,7 +930,8 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
             while (isActive) {
                 evaluateAutoLockState()
                 githubPollTicks++
-                if (githubPollTicks >= 25) {
+                val pollIntervalSec = if (!_isFirebaseHealthy.value) 8 else 12
+                if (githubPollTicks >= pollIntervalSec) {
                     githubPollTicks = 0
                     if (_isAppInForeground.value && _globalAppConfig.value.githubServerUrl.isNotBlank()) {
                         scope.launch { syncFromGitHubServer() }

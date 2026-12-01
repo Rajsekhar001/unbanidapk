@@ -6,6 +6,10 @@
   "apkDownloadUrl": "",
   "maintenanceMode": false,
   "isAppLocked": false,
+  "preferGitHubOverFirebase": true,
+  "lockWhenFirebaseDown": false,
+  "lockedDeviceIds": [],
+  "revokedKeyHashes": [],
   "deploymentEnabled": true,
   "overlayEnabled": true,
   "autoDeleteEnabled": true,
@@ -13,5 +17,8 @@
   "autoLockDurationHours": 72,
   "minimumAppVersion": 3,
   "latestAppVersion": 3,
+  "lockTitle": "SECURITY LOCK ACTIVE",
+  "lockMessage": "Application access is currently locked by the administrator. Join the official Telegram channel for the next update and reactivation.",
+  "telegramButtonText": "JOIN TELEGRAM CHANNEL",
   "updateDescription": "New official APEX X DX BOXX update available. Join our Telegram channel for the latest APK."
 }

@@ -183,16 +183,32 @@ class RemoteControlRepository(
             return AccessKeyValidationResult.InvalidKey
         }
 
+        if (FirestoreQuotaManager.shouldThrottleOperation()) {
+            return AccessKeyValidationResult.ConnectionError("Firebase quota throttled; GitHub failover active")
+        }
+
         // 1. Single read to fetch appConfig/global
         var remoteConfig: GlobalAppConfig? = null
+        var firestoreFailed = false
+        var failureReason = ""
         try {
             sessionReadsCounter.incrementAndGet()
             val snap = globalAppConfigRef.get().await()
+            FirestoreQuotaManager.markFirebaseHealthy()
             if (snap.exists()) {
                 remoteConfig = parseGlobalAppConfig(snap)
             }
-        } catch (_: Exception) {
-            // Offline / network failure: fallback to local / default hash
+        } catch (e: Exception) {
+            firestoreFailed = true
+            failureReason = e.message ?: "Firebase unreachable"
+            handleFirestoreError(
+                e,
+                OperationType.GET,
+                "${AdminConfig.APP_CONFIG_COLLECTION}/${AdminConfig.APP_CONFIG_GLOBAL_DOC}"
+            )
+            if (FirestoreQuotaManager.isQuotaOrBillingOrOutageError(e)) {
+                return AccessKeyValidationResult.ConnectionError(failureReason)
+            }
         }
 
         // Check if application is remotely locked
@@ -208,33 +224,39 @@ class RemoteControlRepository(
             inputHash.equals(AdminConfig.DEFAULT_USER_ACCESS_KEY_HASH, ignoreCase = true)
 
         if (!isMatch) {
-            return AccessKeyValidationResult.InvalidKey
+            return if (firestoreFailed) {
+                AccessKeyValidationResult.ConnectionError(failureReason)
+            } else {
+                AccessKeyValidationResult.InvalidKey
+            }
         }
 
-        // 2. Device verification & registration check
-        try {
-            sessionReadsCounter.incrementAndGet()
-            val devSnap = devicesCollection.document(localDeviceId).get().await()
-            if (devSnap.exists()) {
-                val isLocked = devSnap.getBoolean("isLocked") ?: false
-                if (isLocked) {
-                    return AccessKeyValidationResult.DeviceRevoked("This device has been locked or revoked by the administrator.")
+        // 2. Device verification & registration check (skip if Firebase throttled)
+        if (!FirestoreQuotaManager.shouldThrottleOperation()) {
+            try {
+                sessionReadsCounter.incrementAndGet()
+                val devSnap = devicesCollection.document(localDeviceId).get().await()
+                if (devSnap.exists()) {
+                    val isLocked = devSnap.getBoolean("isLocked") ?: false
+                    if (isLocked) {
+                        return AccessKeyValidationResult.DeviceRevoked("This device has been locked or revoked by the administrator.")
+                    }
+                } else {
+                    sessionWritesCounter.incrementAndGet()
+                    devicesCollection.document(localDeviceId).set(
+                        mapOf(
+                            "deviceId" to localDeviceId,
+                            "licenseStatus" to "VERIFIED",
+                            "licenseId" to "VIP_USER",
+                            "isLocked" to false,
+                            "lastSeen" to FieldValue.serverTimestamp()
+                        ),
+                        SetOptions.merge()
+                    ).await()
                 }
-            } else {
-                sessionWritesCounter.incrementAndGet()
-                devicesCollection.document(localDeviceId).set(
-                    mapOf(
-                        "deviceId" to localDeviceId,
-                        "licenseStatus" to "VERIFIED",
-                        "licenseId" to "VIP_USER",
-                        "isLocked" to false,
-                        "lastSeen" to FieldValue.serverTimestamp()
-                    ),
-                    SetOptions.merge()
-                ).await()
+            } catch (e: Exception) {
+                handleFirestoreError(e, OperationType.GET, "${AdminConfig.DEVICES_COLLECTION}/$localDeviceId")
             }
-        } catch (_: Exception) {
-            // Offline fallback
         }
 
         return AccessKeyValidationResult.Success(
@@ -460,9 +482,11 @@ class RemoteControlRepository(
                 "ACCESS DENIED: Only ${AdminConfig.AUTHORIZED_ADMIN_EMAIL} is authorized to access Admin Control Center."
             )
         }
-        try {
-            ensureGlobalAppConfigInitialized()
-        } catch (_: Exception) {
+        if (!FirestoreQuotaManager.shouldThrottleOperation()) {
+            try {
+                ensureGlobalAppConfigInitialized()
+            } catch (_: Exception) {
+            }
         }
         return FirebaseKeyVerificationResult.Verified(AdminConfig.ADMIN_MASTER_KEY_HASH, cleanDeviceId)
     }
@@ -513,13 +537,32 @@ class RemoteControlRepository(
         }
     }
 
+    suspend fun fetchGlobalAppConfigOnce(): Result<GlobalAppConfig?> {
+        val path = "${AdminConfig.APP_CONFIG_COLLECTION}/${AdminConfig.APP_CONFIG_GLOBAL_DOC}"
+        return try {
+            sessionReadsCounter.incrementAndGet()
+            val snap = globalAppConfigRef.get().await()
+            FirestoreQuotaManager.markFirebaseHealthy()
+            if (snap.exists()) {
+                Result.success(parseGlobalAppConfig(snap))
+            } else {
+                Result.success(null)
+            }
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, path)
+            Result.failure(e)
+        }
+    }
+
     fun observeGlobalAppConfig(): Flow<GlobalAppConfig> = callbackFlow {
         val path = "${AdminConfig.APP_CONFIG_COLLECTION}/${AdminConfig.APP_CONFIG_GLOBAL_DOC}"
         val reg = globalAppConfigRef.addSnapshotListener { snapshot, error ->
             if (error != null) {
                 handleFirestoreError(error, OperationType.GET, path)
+                close(error)
                 return@addSnapshotListener
             }
+            FirestoreQuotaManager.markFirebaseHealthy()
             if (snapshot != null && snapshot.exists()) {
                 trySend(parseGlobalAppConfig(snapshot))
             } else {
@@ -1830,9 +1873,10 @@ class RemoteControlRepository(
         val registration = globalControlRef.addSnapshotListener { snapshot, error ->
             if (error != null) {
                 handleFirestoreError(error, OperationType.GET, path)
-                trySend(AppControlState(isWipedAndLocked = false, wipeCommandVersion = 0L))
+                close(error)
                 return@addSnapshotListener
             }
+            FirestoreQuotaManager.markFirebaseHealthy()
             if (snapshot != null && snapshot.exists()) {
                 val rawTg = snapshot.getString("telegramUrl")?.trim().orEmpty()
                 val resolvedTg = if (AdminConfig.isLegacyOrEmptyTelegramUrl(rawTg)) {
@@ -2308,10 +2352,11 @@ class RemoteControlRepository(
 
     suspend fun fetchHardwareDeviceTrialStamp(fingerprintHash: String): DeviceTrialStamp? {
         val cleanId = fingerprintHash.trim().take(128)
-        if (cleanId.length < 16) return null
+        if (cleanId.length < 16 || FirestoreQuotaManager.shouldThrottleOperation()) return null
         return try {
             sessionReadsCounter.incrementAndGet()
             val doc = devicesCollection.document(cleanId).get().await()
+            FirestoreQuotaManager.markFirebaseHealthy()
             if (!doc.exists()) return null
             val version = (doc.getLong("trialVersionCode") ?: 0L).toInt()
             val firstLaunch = doc.getLong("firstLaunchAtMillis") ?: 0L
@@ -2321,7 +2366,8 @@ class RemoteControlRepository(
                 versionCode = version,
                 firstLaunchAtMillis = firstLaunch
             )
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            handleFirestoreError(e, OperationType.GET, "${AdminConfig.DEVICES_COLLECTION}/$cleanId")
             null
         }
     }
@@ -2346,7 +2392,8 @@ class RemoteControlRepository(
                 ),
                 SetOptions.merge()
             ).await()
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            handleFirestoreError(e, OperationType.WRITE, "${AdminConfig.DEVICES_COLLECTION}/$cleanId")
         }
     }
 

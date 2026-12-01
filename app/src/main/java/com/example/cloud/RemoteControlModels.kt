@@ -108,6 +108,9 @@ object AdminConfig {
         "Your 3-day (72-hour) access window has ended. Please download and install the new APK to continue. Join our official Telegram channel for the latest update."
     const val AUTO_LOCK_BUTTON_TEXT = "JOIN TELEGRAM FOR NEW APK"
     const val DEFAULT_BUTTON_TEXT = "JOIN TELEGRAM CHANNEL"
+    const val FIREBASE_OUTAGE_LOCK_TITLE = "GITHUB SECURITY LOCK ACTIVE"
+    const val FIREBASE_OUTAGE_LOCK_MESSAGE =
+        "Cloud backend is unresponsive or quota-limited. GitHub security lock is active. Join our official Telegram channel for the latest update."
     const val CURRENT_APP_VERSION_NAME = "1.0"
 
     fun parseVersionParts(raw: String): List<Int> {
@@ -415,6 +418,10 @@ data class GlobalAppConfig(
     val autoLockDurationHours: Int = AdminConfig.DEFAULT_AUTO_LOCK_DURATION_HOURS,
     val autoLockAtMillis: Long = 0L,
     val autoLockResetVersion: Long = 3L,
+    val preferGitHubOverFirebase: Boolean = true,
+    val lockWhenFirebaseDown: Boolean = false,
+    val lockedDeviceIds: List<String> = emptyList(),
+    val revokedKeyHashes: List<String> = emptyList(),
     val updatedAtMillis: Long = 0L
 )
 

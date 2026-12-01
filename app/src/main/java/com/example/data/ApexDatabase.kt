@@ -240,8 +240,24 @@ class ApexLocalRepository(
             autoLockDurationHours = storedHours,
             autoLockAtMillis = prefs.getLong(KEY_CFG_AUTO_LOCK_AT_MILLIS, 0L),
             autoLockResetVersion = prefs.getLong(KEY_CFG_AUTO_LOCK_RESET_VERSION, 3L),
+            preferGitHubOverFirebase = prefs.getBoolean(KEY_CFG_PREFER_GITHUB, true),
+            lockWhenFirebaseDown = prefs.getBoolean(KEY_CFG_LOCK_WHEN_FIREBASE_DOWN, false),
+            lockedDeviceIds = loadStringListPref(KEY_CFG_LOCKED_DEVICE_IDS),
+            revokedKeyHashes = loadStringListPref(KEY_CFG_REVOKED_KEY_HASHES),
             updatedAtMillis = prefs.getLong(KEY_CFG_UPDATED_AT, 0L)
         )
+    }
+
+    private fun loadStringListPref(key: String): List<String> {
+        val raw = prefs.getString(key, null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { idx ->
+                arr.optString(idx, "").trim().takeIf { it.isNotEmpty() }
+            }
+        } catch (_: Throwable) {
+            emptyList()
+        }
     }
 
     fun saveCachedGlobalAppConfig(config: GlobalAppConfig) {
@@ -271,6 +287,10 @@ class ApexLocalRepository(
             .putInt(KEY_CFG_AUTO_LOCK_HOURS, config.autoLockDurationHours)
             .putLong(KEY_CFG_AUTO_LOCK_AT_MILLIS, config.autoLockAtMillis)
             .putLong(KEY_CFG_AUTO_LOCK_RESET_VERSION, config.autoLockResetVersion)
+            .putBoolean(KEY_CFG_PREFER_GITHUB, config.preferGitHubOverFirebase)
+            .putBoolean(KEY_CFG_LOCK_WHEN_FIREBASE_DOWN, config.lockWhenFirebaseDown)
+            .putString(KEY_CFG_LOCKED_DEVICE_IDS, JSONArray(config.lockedDeviceIds).toString())
+            .putString(KEY_CFG_REVOKED_KEY_HASHES, JSONArray(config.revokedKeyHashes).toString())
             .putLong(KEY_CFG_UPDATED_AT, config.updatedAtMillis)
             .apply()
     }
@@ -867,6 +887,10 @@ class ApexLocalRepository(
         private const val KEY_CFG_AUTO_LOCK_HOURS = "cfg_auto_lock_hours"
         private const val KEY_CFG_AUTO_LOCK_AT_MILLIS = "cfg_auto_lock_at_millis"
         private const val KEY_CFG_AUTO_LOCK_RESET_VERSION = "cfg_auto_lock_reset_version"
+        private const val KEY_CFG_PREFER_GITHUB = "cfg_prefer_github_over_firebase"
+        private const val KEY_CFG_LOCK_WHEN_FIREBASE_DOWN = "cfg_lock_when_firebase_down"
+        private const val KEY_CFG_LOCKED_DEVICE_IDS = "cfg_locked_device_ids_json"
+        private const val KEY_CFG_REVOKED_KEY_HASHES = "cfg_revoked_key_hashes_json"
         private const val KEY_CFG_UPDATED_AT = "cfg_updated_at"
 
         private const val KEY_LOCAL_AUTO_LOCK_DEADLINE = "local_auto_lock_deadline_millis"

@@ -31,6 +31,10 @@ data class GitHubRemotePayload(
     val latestAppVersion: Int? = null,
     val updateDescription: String? = null,
     val commonAccessKeyHash: String? = null,
+    val preferGitHubOverFirebase: Boolean? = null,
+    val lockWhenFirebaseDown: Boolean? = null,
+    val lockedDeviceIds: List<String>? = null,
+    val revokedKeyHashes: List<String>? = null,
     val fetchedAtMillis: Long = System.currentTimeMillis()
 )
 
@@ -89,6 +93,17 @@ object GitHubServerClient {
             return json.optInt(key, -1).takeIf { it > 0 }
         }
 
+        fun optStringListOrNull(key: String): List<String>? {
+            if (!json.has(key) || json.isNull(key)) return null
+            val arr = json.optJSONArray(key)
+            if (arr != null) {
+                return (0 until arr.length())
+                    .mapNotNull { idx -> arr.optString(idx, "").trim().takeIf { it.isNotEmpty() } }
+            }
+            val str = json.optString(key, "").trim()
+            return if (str.isEmpty()) emptyList() else str.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        }
+
         val explicitVersionName = optNonBlank(
             "version",
             "appVersion",
@@ -139,7 +154,12 @@ object GitHubServerClient {
             minimumAppVersion = optIntOrNull("minimumAppVersion"),
             latestAppVersion = optIntOrNull("latestAppVersion"),
             updateDescription = optNonBlank("updateDescription"),
-            commonAccessKeyHash = rawKeyHash
+            commonAccessKeyHash = rawKeyHash,
+            preferGitHubOverFirebase = optBooleanOrNull("preferGitHubOverFirebase"),
+            lockWhenFirebaseDown = optBooleanOrNull("lockWhenFirebaseDown"),
+            lockedDeviceIds = optStringListOrNull("lockedDeviceIds"),
+            revokedKeyHashes = optStringListOrNull("revokedKeyHashes")
+                ?.mapNotNull { raw -> AdminConfig.resolveKeyHash(raw).takeIf { AdminConfig.isSha256Hex(it) } }
         )
     }
 
@@ -374,6 +394,10 @@ object GitHubServerClient {
             put("telegramButtonText", controlState.telegramButtonText.ifBlank { AdminConfig.DEFAULT_BUTTON_TEXT })
             put("updateDescription", config.updateDescription)
             put("commonAccessKeyHash", config.commonAccessKeyHash)
+            put("preferGitHubOverFirebase", config.preferGitHubOverFirebase)
+            put("lockWhenFirebaseDown", config.lockWhenFirebaseDown)
+            put("lockedDeviceIds", org.json.JSONArray(config.lockedDeviceIds))
+            put("revokedKeyHashes", org.json.JSONArray(config.revokedKeyHashes))
         }.toString(2)
     }
 }
