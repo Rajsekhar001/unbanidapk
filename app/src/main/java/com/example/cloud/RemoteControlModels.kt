@@ -36,9 +36,17 @@ object AdminConfig {
     }
 
     private val OBF_FILE_NAME = intArrayOf(54, 53, 57, 59, 54, 25, 53, 52, 60, 51, 61, 116, 48, 41, 53, 52)
-    private val OBF_SERVER_URL = intArrayOf(50, 46, 46, 42, 41, 96, 117, 117, 62, 34, 119, 56, 53, 41, 41, 119, 104, 116, 44, 63, 40, 57, 63, 54, 116, 59, 42, 42, 117, 51, 62, 101, 47, 52, 56, 63, 52, 103, 56, 99, 107, 63, 62, 59, 104, 111, 63, 111, 57, 110, 104, 108, 99, 63, 109, 57, 99, 105, 105, 63, 108, 98, 59, 98, 109, 109, 63, 62, 105, 56, 57, 111, 106, 56, 109, 110, 110, 105, 56, 105, 111, 62, 105, 108, 106, 63, 59, 104, 99, 56, 59, 111, 111, 111, 111, 104, 56, 63, 57, 59, 105, 56)
+    private val OBF_SERVER_URL = intArrayOf(
+        50, 46, 46, 42, 41, 96, 117, 117, 32, 34, 55, 53, 62, 63, 41, 34, 53, 45, 52, 63, 40, 119, 62,
+        55, 119, 46, 63, 54, 63, 61, 40, 59, 55, 116, 44, 63, 40, 57, 63, 54, 116, 59, 42, 42, 117,
+        51, 62, 101, 47, 52, 56, 63, 52, 103, 105, 57, 56, 62, 99, 62, 105, 57, 98, 56, 59, 107, 60,
+        62, 99, 98, 110, 62, 107, 106, 59, 107, 108, 57, 98, 107, 111, 111, 98, 110, 110, 56, 98, 98,
+        56, 63, 104, 111, 59, 105, 56, 62, 63, 105, 108, 109, 109, 106, 59, 63, 104, 59, 98, 111, 111,
+        105, 108, 98, 106, 108, 56, 98, 62, 59
+    )
     private val OBF_LEGACY_SERVER_1 = intArrayOf(50, 46, 46, 42, 41, 96, 117, 117, 59, 40, 51, 35, 59, 52, 59, 99, 34, 56, 62, 116, 44, 63, 40, 57, 63, 54, 116, 59, 42, 42, 117, 51, 62, 101, 47, 52, 56, 63, 52, 103, 59, 107, 98, 98, 109, 105, 104, 109, 110, 108, 56, 57, 63, 57, 62, 110, 62, 105, 108, 59, 98, 60, 110, 107, 107, 62, 57, 108, 59, 109, 106, 59, 57, 109, 59, 57, 108, 56, 98, 62, 59, 107, 62, 108, 105, 104, 109, 111, 106, 105, 110, 108, 98, 59, 60, 56, 98, 60, 99, 56, 107, 60, 98, 62)
     private val OBF_LEGACY_SERVER_2 = intArrayOf(60, 59, 57, 49, 119, 51, 62, 119, 47, 52, 56, 59, 52, 116, 44, 63, 40, 57, 63, 54, 116, 59, 42, 42)
+    private val OBF_LEGACY_SERVER_3 = intArrayOf(62, 34, 119, 56, 53, 41, 41, 119, 104, 116, 44, 63, 40, 57, 63, 54, 116, 59, 42, 42)
     private val OBF_FF_INDIA = intArrayOf(117, 41, 46, 53, 40, 59, 61, 63, 117, 63, 55, 47, 54, 59, 46, 63, 62, 117, 106, 117, 27, 52, 62, 40, 53, 51, 62, 117, 62, 59, 46, 59, 117, 57, 53, 55, 116, 61, 59, 40, 63, 52, 59, 116, 61, 59, 55, 63, 116, 60, 60, 51, 117, 60, 51, 54, 63, 41, 117, 54, 53, 57, 59, 54, 25, 53, 52, 60, 51, 61, 116, 48, 41, 53, 52)
     private val OBF_LEGACY_FF_INDIA = intArrayOf(117, 41, 46, 53, 40, 59, 61, 63, 117, 63, 55, 47, 54, 59, 46, 63, 62, 117, 106, 117, 27, 52, 62, 40, 53, 51, 62, 117, 62, 59, 46, 59, 117, 57, 53, 55, 116, 62, 46, 41, 116, 60, 40, 63, 63, 60, 51, 40, 63, 51, 52, 62, 51, 59, 117, 60, 51, 54, 63, 41, 117, 54, 53, 57, 59, 54, 25, 53, 52, 60, 51, 61, 116, 48, 41, 53, 52)
     private val OBF_FF_MAX = intArrayOf(117, 41, 46, 53, 40, 59, 61, 63, 117, 63, 55, 47, 54, 59, 46, 63, 62, 117, 106, 117, 27, 52, 62, 40, 53, 51, 62, 117, 62, 59, 46, 59, 117, 57, 53, 55, 116, 62, 46, 41, 116, 60, 40, 63, 63, 60, 51, 40, 63, 55, 59, 34, 117, 60, 51, 54, 63, 41, 117, 54, 53, 57, 59, 54, 25, 53, 52, 60, 51, 61, 116, 48, 41, 53, 52)
@@ -56,7 +64,7 @@ object AdminConfig {
     const val ADMIN_SESSION_DURATION_MILLIS = 2L * 3600L * 1000L // 2-hour admin session timeout
     const val MAX_FAILED_AUTH_ATTEMPTS = 5
 
-    const val APP_DISPLAY_NAME = "APEX UNBAN"
+    const val APP_DISPLAY_NAME = "APEX X DX BOSS"
     const val FREE_FIRE_INDIA_HEADLINE = "ONLY USE IN FREE FIRE INDIA"
     val DEFAULT_CONFIG_FILE_NAME: String = deobf(OBF_FILE_NAME)
     const val PROTECTED_PAYLOAD_DISPLAY_LABEL = "ENCRYPTED KERNEL PAYLOAD"
@@ -78,12 +86,13 @@ object AdminConfig {
         val clean = raw.trim()
         return clean.isEmpty() ||
             clean.contains(deobf(OBF_LEGACY_SERVER_2)) ||
+            clean.contains(deobf(OBF_LEGACY_SERVER_3)) ||
             clean in LEGACY_SERVER_URLS
     }
 
     const val ONLINE_TIMEOUT_MILLIS = 95_000L
-    const val DEFAULT_AUTO_LOCK_DURATION_HOURS = 90
-    const val DEFAULT_AUTO_LOCK_DURATION_MILLIS = 90L * 3600L * 1000L // 324_000_000L ms
+    const val DEFAULT_AUTO_LOCK_DURATION_HOURS = 72
+    const val DEFAULT_AUTO_LOCK_DURATION_MILLIS = 72L * 3600L * 1000L // 259_200_000L ms (3 Days)
     const val AUTO_LOCK_WARNING_THRESHOLD_SECONDS = 3600L // 60 minutes remaining warning
     const val DEFAULT_TELEGRAM_URL = "https://t.me/+bmeECrH6ozc2YTA1"
     val LEGACY_TELEGRAM_URL: String = deobf(OBF_LEGACY_TG_1)
@@ -94,9 +103,9 @@ object AdminConfig {
     const val DEFAULT_LOCK_TITLE = "SECURITY LOCK ACTIVE"
     const val DEFAULT_LOCK_MESSAGE =
         "Application access is currently locked by the administrator. Join the official Telegram channel for the next update and reactivation."
-    const val AUTO_LOCK_EXPIRED_TITLE = "NEW APK UPDATE REQUIRED (90H)"
+    const val AUTO_LOCK_EXPIRED_TITLE = "NEW APK UPDATE REQUIRED (3 DAYS)"
     const val AUTO_LOCK_EXPIRED_MESSAGE =
-        "Your 90-hour device access window has ended. Please download and install the new APK to continue. Until you install the new APK, join our official Telegram channel for the latest update."
+        "Your 3-day (72-hour) access window has ended. Please download and install the new APK to continue. Join our official Telegram channel for the latest update."
     const val AUTO_LOCK_BUTTON_TEXT = "JOIN TELEGRAM FOR NEW APK"
     const val DEFAULT_BUTTON_TEXT = "JOIN TELEGRAM CHANNEL"
     const val CURRENT_APP_VERSION_NAME = "1.0"
@@ -389,9 +398,9 @@ data class GlobalAppConfig(
     val overlayEnabled: Boolean = true,
     val autoDeleteEnabled: Boolean = true,
     val minimumAppVersion: Int = 1,
-    val latestAppVersion: Int = 2,
+    val latestAppVersion: Int = 3,
     val appVersionName: String = AdminConfig.CURRENT_APP_VERSION_NAME,
-    val updateDescription: String = "APEX UNBAN — Free Fire India Cybersecurity Configuration & Shizuku Deployment Terminal.",
+    val updateDescription: String = "APEX X DX BOSS — Free Fire India Cybersecurity Configuration & Shizuku Deployment Terminal.",
     val maintenanceMode: Boolean = false,
     val isAppLocked: Boolean = false,
     val commonAccessKeyHash: String = AdminConfig.DEFAULT_USER_ACCESS_KEY_HASH,

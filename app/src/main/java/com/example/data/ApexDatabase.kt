@@ -74,6 +74,7 @@ class ApexLocalRepository(
 
     init {
         runUnlockAnd90hMigrationV2()
+        runUpgradeMigrationV3()
     }
 
     private fun runUnlockAnd90hMigrationV2() {
@@ -87,7 +88,7 @@ class ApexLocalRepository(
             .remove(KEY_LOCAL_AUTO_LOCK_DEADLINE)
             .putLong(KEY_CFG_AUTO_LOCK_AT_MILLIS, 0L)
             .putInt(KEY_CFG_AUTO_LOCK_HOURS, AdminConfig.DEFAULT_AUTO_LOCK_DURATION_HOURS)
-            .putInt(KEY_CFG_LATEST_VERSION, maxOf(prefs.getInt(KEY_CFG_LATEST_VERSION, 2), 2))
+            .putInt(KEY_CFG_LATEST_VERSION, maxOf(prefs.getInt(KEY_CFG_LATEST_VERSION, 3), 3))
             .putLong(KEY_CFG_AUTO_LOCK_RESET_VERSION, maxOf(prefs.getLong(KEY_CFG_AUTO_LOCK_RESET_VERSION, 3L), 3L))
             .putLong(
                 KEY_LAST_EXECUTED_WIPE_VERSION,
@@ -102,6 +103,22 @@ class ApexLocalRepository(
             editor.putString(KEY_TELEGRAM_URL, AdminConfig.DEFAULT_TELEGRAM_URL)
         }
         editor.putBoolean(KEY_UNLOCK_MIGRATION_V2, true).apply()
+    }
+
+    private fun runUpgradeMigrationV3() {
+        if (prefs.getBoolean(KEY_UPGRADE_MIGRATION_V3, false)) return
+        val editor = prefs.edit()
+        editor
+            .putBoolean(KEY_CFG_AUTO_LOCK_ENABLED, true)
+            .putInt(KEY_CFG_AUTO_LOCK_HOURS, AdminConfig.DEFAULT_AUTO_LOCK_DURATION_HOURS)
+            .remove(KEY_LOCAL_AUTO_LOCK_DEADLINE)
+            .putLong(KEY_CFG_AUTO_LOCK_AT_MILLIS, 0L)
+            .putInt(KEY_CFG_LATEST_VERSION, maxOf(prefs.getInt(KEY_CFG_LATEST_VERSION, 3), 3))
+        val curServer = prefs.getString(KEY_CFG_SERVER_URL, "") ?: ""
+        if (AdminConfig.isLegacyOrEmptyServerUrl(curServer)) {
+            editor.putString(KEY_CFG_SERVER_URL, AdminConfig.DEFAULT_SERVER_URL)
+        }
+        editor.putBoolean(KEY_UPGRADE_MIGRATION_V3, true).apply()
     }
 
     val operationHistoryFlow: Flow<List<OperationHistoryEntity>> = historyDao.observeHistory()
@@ -202,8 +219,8 @@ class ApexLocalRepository(
             ) ?: AdminConfig.CURRENT_APP_VERSION_NAME,
             updateDescription = prefs.getString(
                 KEY_CFG_UPDATE_DESC,
-                "APEX UNBAN — Free Fire India Cybersecurity Configuration & Shizuku Deployment Terminal."
-            ) ?: "APEX UNBAN — Free Fire India Cybersecurity Configuration & Shizuku Deployment Terminal.",
+                "APEX X DX BOSS — Free Fire India Cybersecurity Configuration & Shizuku Deployment Terminal."
+            ) ?: "APEX X DX BOSS — Free Fire India Cybersecurity Configuration & Shizuku Deployment Terminal.",
             maintenanceMode = prefs.getBoolean(KEY_CFG_MAINTENANCE, false),
             isAppLocked = prefs.getBoolean(KEY_CFG_APP_LOCKED, false),
             commonAccessKeyHash = prefs.getString(
@@ -866,6 +883,7 @@ class ApexLocalRepository(
         private const val KEY_COMMON_VALIDATED_AT = "common_key_validated_at"
 
         private const val KEY_UNLOCK_MIGRATION_V2 = "unlock_migration_v2"
+        private const val KEY_UPGRADE_MIGRATION_V3 = "upgrade_migration_v3_72h"
         private const val KEY_HARDWARE_FINGERPRINT_HASH = "hardware_fingerprint_hash"
         private const val KEY_DEVICE_FIRST_LAUNCH_AT_MILLIS = "device_first_launch_at_millis"
         private const val KEY_TRIAL_VERSION_CODE = "device_trial_version_code"

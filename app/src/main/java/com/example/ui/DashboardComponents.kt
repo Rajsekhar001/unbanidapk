@@ -192,7 +192,7 @@ fun ApexTerminalHeroHeader(
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.apex_vip_logo),
-                            contentDescription = "APEX ID UNBAN VIP Emblem",
+                            contentDescription = "APEX X DX BOSS Emblem",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -1971,7 +1971,7 @@ fun ApexAppFooter(
                 .padding(bottom = 6.dp)
         )
         Text(
-            text = "APEX ID UNBAN VIP",
+            text = "APEX X DX BOSS",
             style = MaterialTheme.typography.labelLarge,
             color = Color.Black,
             fontWeight = FontWeight.ExtraBold
@@ -1993,7 +1993,7 @@ fun ApexAppFooter(
             color = Color.Black
         )
         Text(
-            text = "Copyright © 2026 APEX ID UNBAN VIP",
+            text = "Copyright © 2026 APEX X DX BOSS",
             style = MaterialTheme.typography.labelSmall,
             color = Color.Black
         )
@@ -2125,7 +2125,7 @@ fun ApexFullScreenTerminalConsole(
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             Text(
-                                text = "APEX UNBAN // TERMINAL",
+                                text = "APEX X DX BOSS // TERMINAL",
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 13.sp,
@@ -2151,7 +2151,7 @@ fun ApexFullScreenTerminalConsole(
                                     text = if (isAutoLockWarning) {
                                         "⚠ SECURITY LOCK IN: ${AdminConfig.formatDurationHms(autoLockRemainingSeconds)}"
                                     } else {
-                                        "90H DEVICE TIMER: ${AdminConfig.formatDurationHms(autoLockRemainingSeconds)}"
+                                        "3D (72H) DEVICE TIMER: ${AdminConfig.formatDurationHms(autoLockRemainingSeconds)}"
                                     },
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold,

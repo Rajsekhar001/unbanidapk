@@ -166,7 +166,7 @@ fun ApexLicenseActivationScreen(
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.apex_vip_logo),
-                        contentDescription = "APEX ID UNBAN VIP Logo",
+                        contentDescription = "APEX X DX BOSS Logo",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
@@ -902,7 +902,7 @@ fun DeviceRemoteLockedOrMaintenanceScreen(
         isUpdateRequired ->
             "Installed Version: v$installedVersionLabel  •  Latest Online Version: v$requiredVersionLabel\n\nA new update is live on the official channel. Please update your app to v$requiredVersionLabel to continue.\n${globalConfig.updateDescription}"
         else ->
-            "APEX ID UNBAN VIP is currently undergoing scheduled maintenance. ${globalConfig.updateDescription}"
+            "APEX X DX BOSS is currently undergoing scheduled maintenance. ${globalConfig.updateDescription}"
     }
 
     val context = LocalContext.current
@@ -1070,7 +1070,7 @@ fun DeviceRemoteLockedOrMaintenanceScreen(
 }
 
 /**
- * 90-Hour Per-Device Update Lock / Global Admin Lock Screen with Telegram Channel Redirect.
+ * 3-Day (72-Hour) Per-Device Update Lock / Global Admin Lock Screen with Telegram Channel Redirect.
  * Locks only the expired device (persisting across same-APK reinstalls) and directs users to
  * https://t.me/+bmeECrH6ozc2YTA1 to download the new APK update.
  */

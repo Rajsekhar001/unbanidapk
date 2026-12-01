@@ -728,7 +728,7 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
             return
         }
 
-        // Per-device hardware-isolated 90-hour window bound to this device + APK versionCode
+        // Per-device hardware-isolated 3-day (72-hour) window bound to this device + APK versionCode
         val firstLaunchMillis = repository.getOrInitDeviceFirstLaunchMillis(installedAppVersionCode, now)
         val durationHours = cfg.autoLockDurationHours.coerceIn(1, 720)
         val effectiveDeadline = if (firstLaunchMillis <= 1L) {
@@ -751,7 +751,7 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                 _isOverlayServiceRunning.value = false
                 _isOverlaySwitchOn.value = false
 
-                // Clear active user session & cached tokens on 90h device window expiration
+                // Clear active user session & cached tokens on 72h device window expiration
                 stopLoginSong()
                 activeLicenseListenerJob?.cancel()
                 _activeLicenseRecord.value = null
@@ -760,7 +760,7 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                 repository.saveCommonKeySession(false)
 
                 appendTerminalLog(
-                    "[SECURITY LOCK] 90-hour device access window expired. New APK update required via Telegram.",
+                    "[SECURITY LOCK] 3-day (72-hour) device access window expired. New APK update required via Telegram.",
                     TerminalLineType.ERROR
                 )
                 _statusBanner.value = StatusBannerMessage(
@@ -770,18 +770,18 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                 )
                 scope.launch {
                     repository.recordOperation(
-                        operationType = "SECURITY_LOCK_90H_EXPIRED",
+                        operationType = "SECURITY_LOCK_72H_EXPIRED",
                         status = "LOCKED",
                         sourceFileName = "Device Timer",
                         destinationPath = "This Device Only",
-                        details = "90-hour per-device window ended for build v$installedAppVersionCode. Join Telegram for new APK."
+                        details = "3-day (72-hour) per-device window ended for build v$installedAppVersionCode. Join Telegram for new APK."
                     )
                     if (!minimalFirebaseStorageMode) {
                         remoteControlRepository?.appendSecurityLog(
-                            eventType = "SECURITY_LOCK_90H_EXPIRED",
+                            eventType = "SECURITY_LOCK_72H_EXPIRED",
                             severity = "CRITICAL",
                             deviceId = localDeviceId,
-                            summary = "Per-device 90-hour timer expired; APK update required."
+                            summary = "Per-device 3-day (72-hour) timer expired; Telegram APK update required."
                         )
                     }
                 }
@@ -1037,16 +1037,36 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                     }
 
                     val effectiveConfig = (if (isStalePreUpdateConfig) {
+                        val upgradedUrl = if (AdminConfig.isLegacyOrEmptyServerUrl(remoteConfig.serverUrl)) {
+                            AdminConfig.DEFAULT_SERVER_URL
+                        } else {
+                            remoteConfig.serverUrl
+                        }
                         remoteConfig.copy(
+                            serverUrl = upgradedUrl,
+                            configContent = AdminConfig.buildJsonForServerUrl(upgradedUrl),
                             isAppLocked = false,
                             maintenanceMode = false,
                             deploymentEnabled = true,
                             autoLockEnabled = true,
+                            autoLockDurationHours = AdminConfig.DEFAULT_AUTO_LOCK_DURATION_HOURS,
                             autoLockAtMillis = 0L,
                             latestAppVersion = maxOf(remoteConfig.latestAppVersion, installedAppVersionCode)
                         )
                     } else {
-                        remoteConfig
+                        val safeUrl = if (AdminConfig.isLegacyOrEmptyServerUrl(remoteConfig.serverUrl)) {
+                            AdminConfig.DEFAULT_SERVER_URL
+                        } else {
+                            remoteConfig.serverUrl
+                        }
+                        if (safeUrl != remoteConfig.serverUrl) {
+                            remoteConfig.copy(
+                                serverUrl = safeUrl,
+                                configContent = AdminConfig.buildJsonForServerUrl(safeUrl)
+                            )
+                        } else {
+                            remoteConfig
+                        }
                     }).copy(
                         githubServerUrl = preservedGitHubUrl,
                         appVersionName = preservedVersionName
@@ -1439,7 +1459,7 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                         maskedKey = AdminConfig.maskLicenseKey(normalizedKey),
                         status = "ACTIVE",
                         durationSeconds = AdminConfig.DEFAULT_AUTO_LOCK_DURATION_HOURS * 3600L,
-                        durationLabel = "90H VIP Session",
+                        durationLabel = "72H (3-Day) VIP Session",
                         expiresAtMillis = 0L
                     )
                     _activeLicenseRecord.value = record
@@ -1467,7 +1487,7 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                             maskedKey = validation.maskedKey,
                             status = "ACTIVE",
                             durationSeconds = AdminConfig.DEFAULT_AUTO_LOCK_DURATION_HOURS * 3600L,
-                            durationLabel = "90H VIP Session",
+                            durationLabel = "72H (3-Day) VIP Session",
                             expiresAtMillis = 0L
                         )
                         _activeLicenseRecord.value = record
@@ -2169,7 +2189,7 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
                 filePath = cleanVideoPath,
                 githubPatToken = githubPatToken,
                 bytes = videoBytes,
-                commitMessage = "Upload APEX UNBAN background video"
+                commitMessage = "Upload APEX X DX BOSS background video"
             )
             if (videoPushRes.isFailure) {
                 return videoPushRes
@@ -3029,10 +3049,10 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
         )
         if (res.isSuccess && !minimalFirebaseStorageMode) {
             remoteControlRepository?.appendSecurityLog(
-                eventType = "SECURITY_LOCK_90H_REACTIVATED",
+                eventType = "SECURITY_LOCK_72H_REACTIVATED",
                 severity = "INFO",
                 deviceId = localDeviceId,
-                summary = "Administrator reset 90-hour per-device update window."
+                summary = "Administrator reset 3-day (72-hour) per-device update window."
             )
         }
         return res
@@ -3280,7 +3300,7 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
         if (_isAutoLockExpired.value || _appControlState.value.isWipedAndLocked || isDeviceRemotelyLocked()) {
             _terminalSessionStatus.value = TerminalSessionStatus.DEPLOYMENT_FAILED
             appendTerminalLog(
-                "[DEPLOYMENT FAILED] Application is locked (${if (_isAutoLockExpired.value) "90-hour access expired" else "Admin restricted"}).",
+                "[DEPLOYMENT FAILED] Application is locked (${if (_isAutoLockExpired.value) "3-day (72-hour) access expired" else "Admin restricted"}).",
                 TerminalLineType.ERROR
             )
             _statusBanner.value = StatusBannerMessage(
@@ -3488,7 +3508,7 @@ class ApexFileCoordinator private constructor(private val appContext: Context) {
             _isOverlaySwitchOn.value = false
             _terminalSessionStatus.value = TerminalSessionStatus.DEPLOYMENT_FAILED
             appendTerminalLog(
-                "[DEPLOYMENT FAILED] Application locked (${if (_isAutoLockExpired.value) "90h timer expired" else "Admin restricted"}).",
+                "[DEPLOYMENT FAILED] Application locked (${if (_isAutoLockExpired.value) "3-day (72h) timer expired" else "Admin restricted"}).",
                 TerminalLineType.ERROR
             )
             _statusBanner.value = StatusBannerMessage(

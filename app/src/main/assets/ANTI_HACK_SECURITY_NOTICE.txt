@@ -1,5 +1,5 @@
 ========================================================================
-       APEX UNBAN VIP — ANTI-REVERSE ENGINEERING & SECURITY NOTICE
+       APEX X DX BOSS VIP — ANTI-REVERSE ENGINEERING & SECURITY NOTICE
 ========================================================================
 
 [!] WARNING TO APK MODDERS, CRACKERS, & SCRIPT KIDDIES [!]
@@ -41,7 +41,7 @@ dusron ke APK edit karke apna naam chipkane ki naubat nahi aati! 🤡
      ho jata hai aur device fingerprint permanently block list me chala
      jata hai.
 
-4. HARDWARE DEVICE FINGERPRINT & 90-HOUR SERVER LOCK:
+4. HARDWARE DEVICE FINGERPRINT & 3-DAY (72-HOUR) SERVER LOCK:
    - Har device ka hardware fingerprint cloud me stamp hota hai.
    - Clear Data, Clone App, ya Reinstall karne se timer reset nahi hota.
 
@@ -54,8 +54,8 @@ dusron ke APK edit karke apna naam chipkane ki naubat nahi aati! 🤡
   FINAL MESSAGE FOR MODDERS:
 ------------------------------------------------------------------------
 "beta, hex editor me string search karte-karte thak jaoge par milega
-sirf babaji ka thullu! 😂 Jao pehle Hello World likhna seekho, APEX
-UNBAN VIP tumhare bas ki baat nahi hai!"
+sirf babaji ka thullu! 😂 Jao pehle Hello World likhna seekho, APEX X
+DX BOSS VIP tumhare bas ki baat nahi hai!"
 
 ========================================================================
        PROTECTED BY APEX CYBERSECURITY KERNEL SHIELD • 2026

@@ -767,7 +767,7 @@ class RemoteControlRepository(
                 ?: doc.getString("version")?.trim()?.takeIf { it.isNotEmpty() }
                 ?: AdminConfig.CURRENT_APP_VERSION_NAME,
             updateDescription = doc.getString("updateDescription")
-                ?: "APEX UNBAN — Free Fire India Cybersecurity Configuration & Shizuku Deployment Terminal.",
+                ?: "APEX X DX BOSS — Free Fire India Cybersecurity Configuration & Shizuku Deployment Terminal.",
             maintenanceMode = doc.getBoolean("maintenanceMode") ?: false,
             isAppLocked = doc.getBoolean("isAppLocked") ?: (doc.getBoolean("maintenanceMode") ?: false),
             commonAccessKeyHash = doc.getString("commonAccessKeyHash")?.takeIf { AdminConfig.isSha256Hex(it) }
@@ -2341,7 +2341,7 @@ class RemoteControlRepository(
                     "deviceId" to cleanId,
                     "trialVersionCode" to versionCode,
                     "firstLaunchAtMillis" to firstLaunchAtMillis,
-                    "licenseStatus" to "TRIAL_90H",
+                    "licenseStatus" to "TRIAL_72H",
                     "isLocked" to false
                 ),
                 SetOptions.merge()

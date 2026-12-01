@@ -1116,7 +1116,7 @@ private fun AdminAppControlSection(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "90-HOUR PER-DEVICE UPDATE TIMER",
+                        text = "3-DAY (72H) PER-DEVICE UPDATE TIMER",
                         style = MaterialTheme.typography.labelMedium,
                         color = Color.Black,
                         fontWeight = FontWeight.ExtraBold
@@ -1135,7 +1135,7 @@ private fun AdminAppControlSection(
                 }
                 HorizontalDivider(color = Color.Black.copy(alpha = 0.25f))
                 Text(
-                    text = "Each device runs its own independent 90-hour window (other phones stay unaffected). When expired, that device remains locked—even across reinstalls of the same APK—and redirects to Telegram (${globalConfig.updateLink}) until a new APK is installed.",
+                    text = "Each device runs its own independent 3-day (72-hour) window (other phones stay unaffected). When expired, that device remains locked—even across reinstalls of the same APK—and redirects to Telegram (${globalConfig.updateLink}) until a new APK is installed.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.Black,
                     fontSize = 12.sp
@@ -1159,7 +1159,7 @@ private fun AdminAppControlSection(
                             .testTag("admin_reset_15h_timer_button")
                     ) {
                         Text(
-                            text = "REACTIVATE 90H WINDOW",
+                            text = "REACTIVATE 3D (72H)",
                             color = Color.Black,
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 11.sp
@@ -1603,7 +1603,7 @@ private fun AdminAppControlSection(
                 HorizontalDivider(color = Color.Black.copy(alpha = 0.25f))
 
                 Text(
-                    text = "Store 99% of app controls, paths, serverUrl, locks, 90h timer & APK update links on GitHub so Firebase stores only a ~1% footprint.",
+                    text = "Store 99% of app controls, paths, serverUrl, locks, 3-day (72h) timer & APK update links on GitHub so Firebase stores only a ~1% footprint.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.Black,
                     fontSize = 12.sp

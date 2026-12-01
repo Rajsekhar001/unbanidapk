@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "APEX UNBAN"
+rootProject.name = "APEX X DX BOSS"
 
 include(":app")

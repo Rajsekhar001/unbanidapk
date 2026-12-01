@@ -214,7 +214,7 @@ fun VipDashboardTab(
                         ) {
                             Image(
                                 painter = painterResource(id = R.drawable.apex_vip_logo),
-                                contentDescription = "APEX UNBAN Emblem",
+                                contentDescription = "APEX X DX BOSS Emblem",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -228,7 +228,7 @@ fun VipDashboardTab(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = "APEX UNBAN",
+                                    text = "APEX X DX BOSS",
                                     style = MaterialTheme.typography.titleLarge,
                                     color = Color.Black,
                                     fontWeight = FontWeight.ExtraBold,
@@ -285,14 +285,14 @@ fun VipDashboardTab(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Default.Timer,
-                            contentDescription = "90H Device Window",
+                            contentDescription = "3-Day (72H) Device Window",
                             tint = if (isAutoLockWarning) ApexDangerRed else Color.Black,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text(
-                                text = "DEVICE WINDOW (90H) • ${activeLicenseRecord?.maskedKey ?: AdminConfig.DEFAULT_USER_ACCESS_KEY_MASKED}",
+                                text = "DEVICE WINDOW (3 DAYS / 72H) • ${activeLicenseRecord?.maskedKey ?: AdminConfig.DEFAULT_USER_ACCESS_KEY_MASKED}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.Black,
                                 fontSize = 10.sp
@@ -395,7 +395,7 @@ fun VipDashboardTab(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "90-HOUR DEVICE UPDATE WARNING",
+                            text = "3-DAY (72H) DEVICE UPDATE WARNING",
                             style = MaterialTheme.typography.labelMedium,
                             color = ApexDangerRed,
                             fontWeight = FontWeight.ExtraBold

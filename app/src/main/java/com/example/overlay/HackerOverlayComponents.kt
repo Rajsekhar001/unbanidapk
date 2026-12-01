@@ -270,7 +270,7 @@ fun FloatingOverlayCompactCard(
                     )
                     Spacer(modifier = Modifier.width(5.dp))
                     Text(
-                        text = "APEX UNBAN",
+                        text = "APEX X DX BOSS",
                         fontFamily = FontFamily.Monospace,
                         fontSize = 10.sp,
                         color = HackerNeonGreen,

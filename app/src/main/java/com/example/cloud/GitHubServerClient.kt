@@ -164,7 +164,7 @@ object GitHubServerClient {
                 setRequestProperty("Accept", "application/json, text/plain")
                 setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate")
                 setRequestProperty("Pragma", "no-cache")
-                setRequestProperty("User-Agent", "APEX-UNBAN-Client/1.0")
+                setRequestProperty("User-Agent", "APEX-X-DX-BOSS-Client/1.0")
             }
 
             val code = conn.responseCode
@@ -237,7 +237,7 @@ object GitHubServerClient {
         filePath = filePath.trim().trimStart('/').ifEmpty { "config.json" },
         githubPatToken = githubPatToken,
         bytes = jsonContent.toByteArray(Charsets.UTF_8),
-        commitMessage = "Update APEX UNBAN 99% remote config"
+        commitMessage = "Update APEX X DX BOSS 99% remote config"
     )
 
     suspend fun pushBinaryFileToGitHub(
@@ -246,7 +246,7 @@ object GitHubServerClient {
         filePath: String,
         githubPatToken: String,
         bytes: ByteArray,
-        commitMessage: String = "Upload APEX UNBAN asset to GitHub"
+        commitMessage: String = "Upload APEX X DX BOSS asset to GitHub"
     ): Result<String> = withContext(Dispatchers.IO) {
         val slug = normalizeRepoSlug(repoOwnerSlashName)
         if (slug.isEmpty()) {
@@ -276,7 +276,7 @@ object GitHubServerClient {
                 setRequestProperty("Authorization", "Bearer $cleanToken")
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
-                setRequestProperty("User-Agent", "APEX-UNBAN-Admin/1.0")
+                setRequestProperty("User-Agent", "APEX-X-DX-BOSS-Admin/1.0")
             }
             val getCode = getConn.responseCode
             if (getCode == 200) {
@@ -309,7 +309,7 @@ object GitHubServerClient {
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                setRequestProperty("User-Agent", "APEX-UNBAN-Admin/1.0")
+                setRequestProperty("User-Agent", "APEX-X-DX-BOSS-Admin/1.0")
             }
             putConn.outputStream.use { os ->
                 os.write(putBody.toByteArray(Charsets.UTF_8))

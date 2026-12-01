@@ -1,6 +1,6 @@
 {
-  "name": "APEX UNBAN",
-  "description": "APEX UNBAN — Free Fire India cybersecurity terminal with 99% GitHub remote control & storage, 1% minimal Firebase Auth/Firestore device stamping, Shizuku deployment engine, UID submission tracking, and 90-hour per-device APK update lock.",
+  "name": "APEX X DX BOSS",
+  "description": "APEX X DX BOSS — Free Fire India cybersecurity terminal with 99% GitHub remote control & storage, 1% minimal Firebase Auth/Firestore device stamping, Shizuku deployment engine, UID submission tracking, and 3-day (72-hour) per-device APK update lock with Telegram redirect.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

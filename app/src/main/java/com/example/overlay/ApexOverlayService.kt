@@ -124,7 +124,7 @@ class ApexOverlayService :
                 getString(R.string.overlay_notification_channel),
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Persistent floating terminal overlay for APEX ID UNBAN VIP"
+                description = "Persistent floating terminal overlay for APEX X DX BOSS"
             }
             val nm = getSystemService(NotificationManager::class.java)
             nm?.createNotificationChannel(channel)

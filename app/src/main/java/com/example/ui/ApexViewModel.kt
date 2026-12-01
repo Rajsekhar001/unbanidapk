@@ -622,7 +622,7 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
             val res = coordinator.configureAdminAutoLock(enabled, durationHours)
             _adminStatusMessage.value = if (res.isSuccess) {
                 if (enabled) {
-                    "90H TIMER ACTIVE: Each device runs an independent $durationHours-hour window before requiring a new APK."
+                    "3-DAY (72H) TIMER ACTIVE: Each device runs an independent $durationHours-hour window before requiring a new APK."
                 } else {
                     "AUTO-LOCK DISABLED: App is unlocked."
                 }
@@ -923,12 +923,12 @@ class ApexViewModel(application: Application) : AndroidViewModel(application) {
 
     fun reactivate90HourSession() {
         viewModelScope.launch {
-            _adminStatusMessage.value = "Resetting 90-hour per-device update window..."
+            _adminStatusMessage.value = "Resetting 3-day (72-hour) per-device update window..."
             val res = coordinator.reactivate90HourSession()
             _adminStatusMessage.value = if (res.isSuccess) {
-                "90-HOUR SESSION REACTIVATED: App unlocked and 90h device countdown reset."
+                "3-DAY (72H) SESSION REACTIVATED: App unlocked and 72h device countdown reset."
             } else {
-                "REACTIVATION ERROR: ${res.exceptionOrNull()?.message ?: "Failed to reactivate 90h session"}"
+                "REACTIVATION ERROR: ${res.exceptionOrNull()?.message ?: "Failed to reactivate 3-day session"}"
             }
         }
     }

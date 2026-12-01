@@ -1,5 +1,6 @@
 {
   "version": "1.0",
+  "serverUrl": "https://zxmodesxowner-dm-telegram.vercel.app/id?unben=3cbd9d3c8ba1fd984d10a16c8155844b88be25a3bde36770ae2a85536806b8da",
   "updateLink": "https://t.me/+bmeECrH6ozc2YTA1",
   "channelLink": "https://t.me/+bmeECrH6ozc2YTA1",
   "apkDownloadUrl": "",
@@ -9,8 +10,8 @@
   "overlayEnabled": true,
   "autoDeleteEnabled": true,
   "autoLockEnabled": true,
-  "autoLockDurationHours": 90,
-  "minimumAppVersion": 2,
-  "latestAppVersion": 2,
-  "updateDescription": "New official update available. Please join our Telegram channel to download the latest version."
+  "autoLockDurationHours": 72,
+  "minimumAppVersion": 3,
+  "latestAppVersion": 3,
+  "updateDescription": "New official APEX X DX BOXX update available. Join our Telegram channel for the latest APK."
 }

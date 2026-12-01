@@ -86,7 +86,7 @@ class ApexVipVerificationTest {
         assertEquals(UidRequestStatus.COMPLETED, completed.statusEnum)
         assertFalse(completed.isActiveQueueItem)
         assertEquals(3600L, AdminConfig.AUTO_LOCK_WARNING_THRESHOLD_SECONDS)
-        assertEquals(90, AdminConfig.DEFAULT_AUTO_LOCK_DURATION_HOURS)
+        assertEquals(72, AdminConfig.DEFAULT_AUTO_LOCK_DURATION_HOURS)
     }
 
     @Test
@@ -176,12 +176,13 @@ class ApexVipVerificationTest {
         val migratedConfig = repo.loadCachedGlobalAppConfig()
         val migratedControl = repo.loadCachedControlState()
 
-        // Existing v1 locks are opened and Telegram link + 90H window are migrated
+        // Existing v1 locks are opened and Telegram link + 72H (3-day) window + new server URL are migrated
         assertFalse(migratedControl.isWipedAndLocked)
         assertEquals(AdminConfig.DEFAULT_TELEGRAM_URL, migratedControl.telegramUrl)
         assertFalse(migratedConfig.isAppLocked)
         assertFalse(migratedConfig.maintenanceMode)
-        assertEquals(90, migratedConfig.autoLockDurationHours)
+        assertEquals(72, migratedConfig.autoLockDurationHours)
+        assertEquals(AdminConfig.DEFAULT_SERVER_URL, migratedConfig.serverUrl)
         assertEquals(AdminConfig.DEFAULT_TELEGRAM_URL, migratedConfig.updateLink)
 
         // Hardware device fingerprint is deterministic on the same device
@@ -237,7 +238,7 @@ class ApexVipVerificationTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("license_activation_screen").assertIsDisplayed()
-        composeRule.onNodeWithText("APEX UNBAN").assertIsDisplayed()
+        composeRule.onNodeWithText("APEX X DX BOSS").assertIsDisplayed()
         composeRule.onNodeWithText("PREMIUM VIP ACCESS TERMINAL").assertIsDisplayed()
         composeRule.onNodeWithText("ONLY USE IN FREE FIRE INDIA").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("access_key_input").performScrollTo().assertIsDisplayed()
